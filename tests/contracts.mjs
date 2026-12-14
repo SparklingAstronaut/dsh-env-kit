@@ -3,14 +3,28 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import {pathToFileURL} from 'node:url';
-import {createRequire} from 'node:module';
 const home = path.resolve(process.argv[2]);
 const modules = path.join(home,'profiles','desktop','node_modules');
 let checks=0;
 const h=(type,props,...children)=>({type,props,children});
+function parseKitConfig(text) {
+  const entries=[]; let current=null; let listKey=null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line=raw.replace(/\s+$/,'');
+    if (!line.trim() || line.trim().startsWith('#')) continue;
+    const idMatch=/^- id:\s*(.+?)\s*$/.exec(line);
+    if (idMatch) { current={id:idMatch[1].replace(/^["']|["']$/g,''),config:{}}; entries.push(current); listKey=null; continue; }
+    if (!current) continue;
+    const keyLine=/^    ([A-Za-z0-9_]+):\s*$/.exec(line);
+    if (keyLine) { listKey=keyLine[1]; current.config[listKey]=[]; continue; }
+    const itemLine=/^    - (.+)$/.exec(line);
+    if (itemLine && listKey) { current.config[listKey].push(itemLine[1].replace(/^["']|["']$/g,'')); continue; }
+    if (/^    \S/.test(line)) listKey=null;
+  }
+  return entries;
+}
 for (const [name,file,id,label] of [
   ['dsh-gemini-voice','client.js','gemini-voice','语音'],
-  ['dsh-local-llm-controller','lib/client.js','local-llm','本地模型'],
   ['dsh-computer-use-win','mcp/client.js','computer-use','电脑操控'],
   ['dsh-voice-router','client.js','voice-router','语音路由'],
   ['dsh-whale-desktop-integration','client.js','whale-desktop','虚拟宠物']
@@ -44,6 +58,22 @@ for (const [name,file,id,label] of [
     checks+=3;
   }
 }
+{
+  let exported;
+  const entries=[];
+  const icon=()=>null;
+  const sandbox={console,document:{querySelector:()=>null,querySelectorAll:()=>[],documentElement:{lang:'zh'},createElement:()=>({dataset:{},remove(){}}),head:{appendChild(){},append(){}}},
+    navigator:{language:'zh'},fetch:async()=>({ok:true,json:async()=>({client:{loaded:true}})}),
+    setInterval:()=>0,clearInterval(){},setTimeout:()=>0,clearTimeout(){},
+    window:{__ModuleLoader__:{load:({factory})=>{exported=factory(name=>name==='react'?{createElement:h}:name==='@deepseek-ai/dsh-client-ui-primitives'?{IconMicrophoneOutlineRegular:icon}:{})}}}};
+  vm.runInNewContext(fs.readFileSync(path.join(modules,'dsh-local-llm-controller','lib/client.js'),'utf8'),sandbox);
+  const ctx={slots:{inject:(_,fn)=>fn(),register:(entry,component)=>{entries.push({entry,component});return()=>{}}},
+    get:()=>null,configForms:{get:()=>({mutate(){}})},locale:{register:()=>()=>{},bind:()=>key=>key},effect:fn=>fn()};
+  ctx.inject=(names,fn)=>fn(ctx);
+  exported.apply(ctx);
+  const rows=entries.filter(x=>x.entry.name==='plugins.row.config'&&x.entry.key==='dsh-local-llm-controller#local-llm-controller');
+  assert.equal(rows.length,1,'dsh-local-llm-controller row config'); checks++;
+}
 const notify=await import(pathToFileURL(path.join(modules,'dsh-voice-notify','index.js')));
 let spoken=0;
 const tracker=notify.createTracker(()=>spoken++);
@@ -61,16 +91,16 @@ const ghost=fs.readFileSync(path.join(modules,'dsh-suggest-ghost','lib','client.
 assert.match(ghost,/text-shadow\s*:\s*none/);checks++;
 const storage=await import(pathToFileURL(path.join(modules,'dsh-gemini-voice','storage.mjs')));
 assert.equal(storage.configDirectory('win32',{DSH_HOME:home,DSH_GEMINI_VOICE_HOME:path.join(home,'gemini-voice')},'unused'),path.join(home,'gemini-voice'));checks++;
-const require=createRequire(path.join(modules,'dsh-doublecheck','package.json'));
-const {parse}=require('yaml');
-const config=parse(fs.readFileSync(path.join(home,'profiles','desktop','cordis.patch.yml'),'utf8'));
+const config=parseKitConfig(fs.readFileSync(path.join(home,'profiles','desktop','cordis.patch.yml'),'utf8'));
 const profile=JSON.parse(fs.readFileSync(path.join(home,'profiles','desktop','package.json'),'utf8'));
-const lock=parse(fs.readFileSync(path.join(home,'profiles','desktop','pnpm-lock.yaml'),'utf8'));
+const lockText=fs.readFileSync(path.join(home,'profiles','desktop','pnpm-lock.yaml'),'utf8');
 const baseline=JSON.parse(fs.readFileSync(new URL('../manifest.json',import.meta.url),'utf8')).plugins;
 for (const {name} of baseline) {
   const source=profile.dependencies[name].replace('file:./','file:');
   assert.match(source,/^file:pinned-packages\/[^/]+\.tgz$/);
-  const locked=lock.importers['.'].dependencies[name];
+  const match=new RegExp('^      '+name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+':\\s*\\n        specifier: (.+)\\n        version: (.+)','m').exec(lockText);
+  assert.ok(match,name+' in lockfile');
+  const locked={specifier:match[1].trim().replace(/^["']|["']$/g,''),version:match[2].trim().replace(/^["']|["']$/g,'')};
   assert.equal(locked.specifier.replace('file:./','file:'),source,name+' declared source');
   assert.equal(locked.version.replace('file:./','file:').split('(')[0],source,name+' resolved source');
   checks+=3;

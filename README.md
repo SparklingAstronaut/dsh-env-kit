@@ -1,7 +1,7 @@
 # DSH Environment Kit
 
 > [!NOTE]
-> **当前版本 1.1.0：插件直接装进官方 DeepSeek Harness，只有一个软件、一个图标。**
+> **当前版本 1.2.0：适配官方 DeepSeek Harness 0.3.0-rc.2，插件直接装进官方环境，只有一个软件、一个图标。**
 >
 > 不再新建独立数据目录，也不再需要专门的启动命令：装好后照常从官方图标打开即可。之前用 1.0.x 装出“两个入口”的用户，请看 [从旧版换过来](#from-old)。
 
@@ -9,20 +9,20 @@
 
 给官方 DeepSeek Harness（DSH）一次装好 14 个插件。**一共三步：装官方 DSH → 双击安装插件 → 从官方图标打开。**
 
-适用：**Windows x64 · 官方 DSH 0.2.2-rc.1**。Windows 自带的 PowerShell 就够，不用另装别的。套件不包含账号、密钥、聊天记录、模型或推理程序。
+适用：**Windows x64 · 官方 DSH 0.3.0-rc.2**。Windows 自带的 PowerShell 就够，不用另装别的。套件不包含账号、密钥、聊天记录、模型或推理程序。
 
 想让 AI 代劳？直接复制本页的 [AI 安装提示词](#ai-prompt)。
 
 <a id="install"></a>
 ## 1. 安装官方 DeepSeek Harness
 
-到 [官网](https://deepseek.com/harness/) 或 [版本记录](https://github.com/deepseek-ai/deepseek-harness/releases) 下载并安装 **0.2.2-rc.1，Windows x64**。已经装了这个版本就跳过。
+到 [官网](https://deepseek.com/harness/) 或 [版本记录](https://github.com/deepseek-ai/deepseek-harness/releases) 下载并安装 **0.3.0-rc.2，Windows x64**。已经装了这个版本就跳过。
 
 装好后**打开一次，再完全退出**（右下角托盘图标 → 退出）。本套件只认这个版本，其他版本会提示并停止，不会改动任何东西。
 
 ## 2. 安装插件
 
-**[点击下载插件包](https://github.com/SparklingAstronaut/dsh-env-kit/releases/download/v1.1.0/dsh-env-kit-1.1.0-offline-win-x64.zip)**，整个解压，打开里面的 `dsh-env-kit` 文件夹，**双击 `Install.cmd`**。
+**[点击下载插件包](https://github.com/SparklingAstronaut/dsh-env-kit/releases/download/v1.2.0/dsh-env-kit-1.2.0-offline-win-x64.zip)**，整个解压，打开里面的 `dsh-env-kit` 文件夹，**双击 `Install.cmd`**。
 
 它会自动找到你装的 DSH，把插件装进官方数据目录，大约一两分钟。看到“安装完成”就可以关掉窗口。
 
@@ -84,7 +84,7 @@ DSH 数据目录里的 `local-llm.config.json` 优先于界面配置，槽位路
 请按这个仓库首页 README，直接帮我在当前 Windows 电脑给官方 DeepSeek Harness 装好插件，不要只给方案：
 https://github.com/SparklingAstronaut/dsh-env-kit
 
-先确认已安装官方 DSH 0.2.2-rc.1 并且已完全退出，然后下载 README 里的插件包、解压、运行其中的 scripts\Install-DSHKit.ps1（找不到 DSH 时用 -DshExe 传入 DeepSeek Harness.exe 的完整路径），再运行 scripts\Verify-DSHKit.ps1 确认。插件要装进官方 DSH 自己的数据目录，装完只从官方图标启动；不要新建独立数据目录，不要创建别的启动器或快捷方式，不要绕过版本检查。
+先确认已安装官方 DSH 0.3.0-rc.2 并且已完全退出，然后下载 README 里的插件包、解压、运行其中的 scripts\Install-DSHKit.ps1（找不到 DSH 时用 -DshExe 传入 DeepSeek Harness.exe 的完整路径），再运行 scripts\Verify-DSHKit.ps1 确认。插件要装进官方 DSH 自己的数据目录，装完只从官方图标启动；不要新建独立数据目录，不要创建别的启动器或快捷方式，不要绕过版本检查。
 
 只配置我需要的功能。需要 API Key 时打开 README 中的官方网址带我创建，并让我自己粘贴到 DSH 对应输入框；不要让我把密钥发进聊天。付款或开通计费先让我决定。
 
@@ -120,20 +120,20 @@ DSH 的插件环境会恢复到安装套件之前的样子，登录和聊天记�
 
 | 插件 | 版本 | 用途 |
 |---|---|---|
-| dsh-better-sidebar | 0.30.1 | 会话与工作区侧栏 |
+| dsh-better-sidebar | 0.35.1 | 会话与工作区侧栏 |
 | dsh-context | 0.83.1 | 上下文洞察 |
 | dsh-computer-use-win | 0.5.5 | Windows 电脑操控 |
-| dsh-deepseek-chat | 0.2.26 本 fork 修复构建（固定归档） | 修复文字头像账号登录后空白；CHAT / HARNESS 切换；凭据由用户自行登录 |
-| dsh-doublecheck | 0.9.30 | 工程检查与验收记录 |
+| dsh-deepseek-chat | 0.3.0 | CHAT / HARNESS 切换；凭据由用户自行登录 |
+| dsh-doublecheck | 0.9.38 | 工程检查与验收记录 |
 | dsh-gemini-voice | 0.3.7 | Gemini 语音识别 |
 | dsh-voice-router | 0.1.2 | Gemini / 云端 API / 本地语音路由 |
 | dsh-voice-notify | 1.0.0 | 任务结束语音提醒 |
-| dsh-local-llm-controller | 2.0.4-kvmem.1-official.2 | 启停、配置本地推理服务 |
-| dsh-paste-spill | 0.2.0 | 长文本粘贴处理 |
-| dsh-suggest-ghost | 0.9.0 | 智能追问建议，保留无发光补丁 |
+| dsh-local-llm-controller | 2.1.3 | 启停、配置本地推理服务 |
+| dsh-paste-spill | 0.5.0 | 长文本粘贴处理 |
+| dsh-suggest-ghost | 0.13.0-beta.0 | 智能追问建议，保留无发光与 DSH 0.3 兼容补丁 |
 | dsh-whale-desktop-integration | 1.1.7 | 桌宠侧栏、设置与桌面联动 |
 | superpowers-dsh | 0.5.0 | 工程工作流技能 |
-| whale-girl | 0.2.3 | 网页宠物 |
+| whale-girl | 0.2.3 | 网页宠物（DSH 0.3 路由匿名兼容修复） |
 
 另含中文默认设置和 `anima-prompt`、`qwen-prompt`、`story` 三个提示词技能。未加入 image-gen、AnySearch、ego-browser 或 prompt-history。
 
@@ -145,17 +145,17 @@ DSH 的插件环境会恢复到安装套件之前的样子，登录和聊天记�
 - 插件装进官方 DSH 的数据目录（默认 `%USERPROFILE%\.dsh`；设置过 `DSH_HOME` 环境变量时用它）里的 `profiles\desktop`，和在 DSH 里手动装插件是同一个位置。
 - 安装前把原来的 `profiles\desktop` 完整复制到数据目录的 `env-kit-backups\<时间>`。
 - 已有的设置逐条保留，只补上你没有的默认项（中文界面、Doublecheck 提醒级别）；已有的 `AGENTS.md` 和同名技能不覆盖；原来装的其他插件保留。
-- 14 个插件都来自包内固定的安装包并核对校验值，安装过程不联网、不运行 npm/pnpm。只有单独下载不含 Electron 的 [标准包](https://github.com/SparklingAstronaut/dsh-env-kit/releases/download/v1.1.0/dsh-env-kit-1.1.0.zip) 时，才会从官方源下载桌宠组件；加 `-SkipDesktopPet` 可跳过桌宠。
+- 14 个插件都来自包内固定的安装包并核对校验值，安装过程不联网、不运行 npm/pnpm。只有单独下载不含 Electron 的 [标准包](https://github.com/SparklingAstronaut/dsh-env-kit/releases/download/v1.2.0/dsh-env-kit-1.2.0.zip) 时，才会从官方源下载桌宠组件；加 `-SkipDesktopPet` 可跳过桌宠。
 - 装完重复运行不会重复安装。安装中途失败会自动恢复到安装前。
 - 命令行参数：`-DshExe <DeepSeek Harness.exe 路径>`、`-DshHome <数据目录>`、`-ElectronArchive <Electron 压缩包>`、`-SkipDesktopPet`。
-- [Release 下载页](https://github.com/SparklingAstronaut/dsh-env-kit/releases/tag/v1.1.0) · [SHA-256 校验清单](https://github.com/SparklingAstronaut/dsh-env-kit/releases/download/v1.1.0/dsh-env-kit-1.1.0-SHA256SUMS.txt)
+- [Release 下载页](https://github.com/SparklingAstronaut/dsh-env-kit/releases/tag/v1.2.0) · [SHA-256 校验清单](https://github.com/SparklingAstronaut/dsh-env-kit/releases/download/v1.2.0/dsh-env-kit-1.2.0-SHA256SUMS.txt)
 
 </details>
 
 <details>
 <summary>开发与发布记录</summary>
 
-包含 14 个插件的 188 个生产包固定在 `vendor/plugins-win-x64.zip`；文件清单在 `payload-files.json`。全部 14 个内置插件使用本地安装包固定来源，DSH 常规更新会跳过它们。新增插件可正常管理；升级内置插件需要主动更换来源并重新验收。
+包含 14 个插件的 19 个生产包固定在 `vendor/plugins-win-x64.zip`；文件清单在 `payload-files.json`。全部 14 个内置插件使用本地安装包固定来源，DSH 常规更新会跳过它们。新增插件可正常管理；升级内置插件需要主动更换来源并重新验收。
 
 仓库仅包含**本套件的公开文件**。包含 Electron 的完整离线包放在 Release，不放进 Git 历史。不要把安装后的 DSH 数据目录、备份、日志或测试工作目录一起发布。
 

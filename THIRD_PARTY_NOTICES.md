@@ -2,7 +2,7 @@
 
 新增安装、验证、启动和恢复脚本按根目录 MIT 许可提供。第三方组件保留各自许可，根目录许可不覆盖第三方权利。
 
-`third-party.json` 列出了全部 188 个生产包的名称、版本、仓库信息和许可文件路径；原有 LICENSE、COPYING、NOTICE 与作者信息保留在插件压缩包内。
+`third-party.json` 列出了全部 19 个生产包的名称、版本、仓库信息和许可文件路径；原有 LICENSE、COPYING、NOTICE 与作者信息保留在插件压缩包内。
 
 本地定制扩展包括语音路由、任务完成提醒与桌宠联动。它们的套件副本包含相应 MIT 许可文件；本套件的发布不改变各第三方原有许可和署名。
 
@@ -12,4 +12,6 @@
 
 官方 DSH 软件不包含在此套件中；使用者需要另行安装并遵守其条款。模型权重、语音模型和本地推理引擎也不包含在套件中。
 
-dsh-deepseek-chat 来自 xingxingbk-git/dsh-deepseek-chat。自套件 1.0.4 起，使用作者正式发布的 0.2.23 原始 npm 归档；作者已吸收此前贡献的第三方登录修复，不再使用 fork 的 0.2.22 候选包。保留上游 README、仓库信息及预编译产物。上游该版本未声明 package.json license 字段，也未提供独立 LICENSE；third-party.json 如实标为 UNSPECIFIED，本套件 MIT 许可不授予该第三方组件的额外权利。其独立固定的 zod 4.6.6 保留 MIT LICENSE。
+dsh-deepseek-chat 来自 xingxingbk-git/dsh-deepseek-chat。自套件 1.2.0 起使用上游正式发布的 0.3.0 归档，保留上游 README、仓库信息及预编译产物；该版本未声明 package.json license 字段，也未提供独立 LICENSE，本套件 MIT 许可不授予该第三方组件的额外权利。
+
+whale-girl 来自 vlln/whale-girl（MIT），本套件使用 SparklingAstronaut/whale-girl fork 的 DSH 0.3 路由匿名兼容补丁；dsh-suggest-ghost 来自 dsh-plugin-collection/dsh-suggest-ghost（MIT），本套件使用 SparklingAstronaut/dsh-suggest-ghost fork 的 DSH 0.3 兼容与去发光补丁。两个补丁包均保留原项目的 MIT LICENSE。

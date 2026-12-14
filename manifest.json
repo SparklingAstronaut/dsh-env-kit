@@ -1,19 +1,20 @@
 {
   "format": 1,
-  "version": "1.1.0",
-  "hostVersion": "0.2.2-rc.1",
+  "version": "1.2.0",
+  "hostVersion": "0.3.0-rc.2",
   "platform": "win32-x64",
   "payload": {
     "file": "vendor/plugins-win-x64.zip",
-    "sha256": "fdc79b73ce4c1d746f1cdbe45c4fa4779d076c2242f54e424e1c4731ffd35986"
+    "sha256": "a877ee9fb2261e7c41ac3698c9c1a50b648546e8c54c18c581fc04c1e0f688c4"
   },
   "plugins": [
     {
       "name": "dsh-better-sidebar",
-      "version": "0.30.1",
-      "source": "file:./pinned-packages/dsh-better-sidebar-0.30.1-kit-1.0.2.tgz",
-      "sha256": "26baa368888e1dc8cc2016dd07b02f6b3196b29fcb87106f6d7a0473db4bc3b9",
-      "updatePolicy": "manual-versioned-archive"
+      "version": "0.35.1",
+      "source": "file:./pinned-packages/dsh-better-sidebar-0.35.1.tgz",
+      "sha256": "05f7d18476b805facc821f70fffe71624c84e4566a0520be5839a63c16434ae6",
+      "updatePolicy": "manual-versioned-archive",
+      "repository": "https://github.com/omdsh-dev/DSH-better-sidebar"
     },
     {
       "name": "dsh-computer-use-win",
@@ -31,23 +32,19 @@
     },
     {
       "name": "dsh-deepseek-chat",
-      "version": "0.2.26",
-      "source": "file:./pinned-packages/dsh-deepseek-chat-0.2.26-c280b61b8214.tgz",
-      "sha256": "c280b61b8214437e9a44749c30ccd7cbd92cc9bc0c35d96f54650f84c15c7878",
+      "version": "0.3.0",
+      "source": "file:./pinned-packages/dsh-deepseek-chat-0.3.0.tgz",
+      "sha256": "72973f96f3753bf3197c252f79801da3ceb82488638ef2f6fd8cb80752c3a74e",
       "repository": "https://github.com/xingxingbk-git/dsh-deepseek-chat",
-      "sourceRepository": "https://github.com/SparklingAstronaut/dsh-deepseek-chat",
-      "sourceCommit": "698bc413df292cec6cf1f881029ef539f31c1bde",
-      "upstreamBase": "ecebe61e9cbf5e284675e18ab8bee07d6df9cd4a",
-      "upstreamPullRequest": "https://github.com/xingxingbk-git/dsh-deepseek-chat/pull/20",
-      "releaseStatus": "tested-fix-candidate-not-upstream-release",
       "updatePolicy": "manual-versioned-archive"
     },
     {
       "name": "dsh-doublecheck",
-      "version": "0.9.30",
-      "source": "file:./pinned-packages/dsh-doublecheck-0.9.30-kit-1.0.2.tgz",
-      "sha256": "4b1e2c70859982cfce26f972b02bfda0708dd38b322dbe1a2ad2ac042681383e",
-      "updatePolicy": "manual-versioned-archive"
+      "version": "0.9.38",
+      "source": "file:./pinned-packages/dsh-doublecheck-0.9.38.tgz",
+      "sha256": "396d619f299a930ff08cca3a79ad47add491c0279dc82db82c22e42b008806ac",
+      "updatePolicy": "manual-versioned-archive",
+      "repository": "https://github.com/PerryLink/dsh-doublecheck"
     },
     {
       "name": "dsh-gemini-voice",
@@ -61,24 +58,30 @@
     },
     {
       "name": "dsh-local-llm-controller",
-      "version": "2.0.4-kvmem.1-official.2",
-      "source": "file:./pinned-packages/dsh-local-llm-controller-2.0.4-kvmem.1-official.2-kit-1.0.2.tgz",
-      "sha256": "c962fb4460fa88c636e469780afc7abbf0ec059b6d330eb302b4868479f48625",
-      "updatePolicy": "manual-versioned-archive"
+      "version": "2.1.3",
+      "source": "file:./pinned-packages/dsh-local-llm-controller-2.1.3.tgz",
+      "sha256": "5f3a0451d0df528cc3bcd8b9e18cdaea24a788de6fb60c4d8e125755881f20b8",
+      "updatePolicy": "manual-versioned-archive",
+      "repository": "https://github.com/Lbunc/dsh-local-llm-controller"
     },
     {
       "name": "dsh-paste-spill",
-      "version": "0.2.0",
-      "source": "file:./pinned-packages/dsh-paste-spill-0.2.0-kit-1.0.2.tgz",
-      "sha256": "1f033789ba33df4ef2920a8e7fcc1aa7bbd7976e95115f7457976da8ea4e7706",
-      "updatePolicy": "manual-versioned-archive"
+      "version": "0.5.0",
+      "source": "file:./pinned-packages/dsh-paste-spill-0.5.0.tgz",
+      "sha256": "505f06aba4f55ee6812804d080cef474b223b1b30d1a31b9228010ea226ce171",
+      "updatePolicy": "manual-versioned-archive",
+      "repository": "https://github.com/winditer/dsh-paste-spill"
     },
     {
       "name": "dsh-suggest-ghost",
-      "version": "0.9.0",
-      "source": "file:./pinned-packages/dsh-suggest-ghost-0.9.0-kit-1.0.2.tgz",
-      "sha256": "af85386a689528d2c71280198f4ee19fc17ec7b29fa2d99e32bf392b2a4bb366",
-      "updatePolicy": "manual-versioned-archive"
+      "version": "0.13.0-beta.0",
+      "source": "file:./pinned-packages/dsh-suggest-ghost-0.13.0-beta.0-dsh030-noglow.tgz",
+      "sha256": "68a3526f9dd1a53f0595a7a1f4409585c8c35b23ff7cf3f86a472860aca2a0a2",
+      "updatePolicy": "manual-versioned-archive",
+      "repository": "https://github.com/dsh-plugin-collection/dsh-suggest-ghost",
+      "sourceRepository": "https://github.com/SparklingAstronaut/dsh-suggest-ghost",
+      "sourceCommit": "e9f6e91fb09e506058191c26ca8ed27179e4d4cd",
+      "note": "Local fork adds DSH 0.3 compatibility and removes ghost text glow."
     },
     {
       "name": "dsh-voice-notify",
@@ -113,18 +116,22 @@
     {
       "name": "whale-girl",
       "version": "0.2.3",
-      "source": "file:./pinned-packages/whale-girl-0.2.3-kit-1.0.2.tgz",
-      "sha256": "6714c0a27a91a25ba390d076604671e8575c8b5af84ee03ca43cd5461e81ede6",
-      "updatePolicy": "manual-versioned-archive"
+      "source": "file:./pinned-packages/whale-girl-0.2.3-dsh030-auth.tgz",
+      "sha256": "652c6e2d791093a228580a3c4c35e58b54c4c2d6ed8c71f49ea06b86d2b95eb9",
+      "updatePolicy": "manual-versioned-archive",
+      "repository": "https://github.com/vlln/whale-girl",
+      "sourceRepository": "https://github.com/SparklingAstronaut/whale-girl",
+      "sourceCommit": "e27534871faf45a2d033c145b0ca01ea31ba190e",
+      "note": "Local fork makes pet HTTP routes anonymously reachable for DSH 0.3 desktop integration."
     }
   ],
   "bundles": [
     "@deepseek-ai/dsh-base",
     "@deepseek-ai/dsh-web-app",
+    "@deepseek-ai/dsh-desktop-host",
     "whale-girl",
     "@deepseek-ai/dsh-experimental-voice-input-bundle",
     "@deepseek-ai/dsh-experimental-auto-review",
-    "@deepseek-ai/dsh-experimental-agent-team-profile",
     "@deepseek-ai/dsh-experimental-inspector-profile",
     "dsh-paste-spill",
     "dsh-whale-desktop-integration",
@@ -142,13 +149,14 @@
   ],
   "patchedFiles": [
     "dsh-computer-use-win/mcp/client.js",
-    "dsh-local-llm-controller/lib/client.js",
-    "dsh-local-llm-controller/lib/host-imports.mjs",
-    "dsh-local-llm-controller/lib/index.js",
     "dsh-voice-notify/index.js",
     "dsh-voice-router/index.mjs",
     "dsh-whale-desktop-integration/index.mjs",
-    "dsh-whale-desktop-integration/client.js"
+    "dsh-whale-desktop-integration/client.js",
+    "whale-girl/lib/index.mjs",
+    "dsh-suggest-ghost/lib/generate.js",
+    "dsh-suggest-ghost/lib/client.js",
+    "dsh-suggest-ghost/package.json"
   ],
   "companion": {
     "version": "45.1.0",

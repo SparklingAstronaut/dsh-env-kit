@@ -23,7 +23,7 @@ for p in files:
  if p.is_symlink():raise SystemExit('No linked release files: '+str(p))
  if set(p.relative_to(root).parts)&{'__pycache__','sessions','storages','.credentials','electron-user-data'}:raise SystemExit('Private/runtime directory in release')
 checks=[hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.relative_to(root).as_posix() for p in files if p.name!='CHECKSUMS.sha256']
-(root/'CHECKSUMS.sha256').write_text('\n'.join(checks)+'\n',encoding='utf-8')
+(root/'CHECKSUMS.sha256').write_text('\n'.join(checks)+'\n',encoding='utf-8',newline='\n')
 files=[p for p in sorted(root.rglob('*')) if p.is_file() and '.git' not in p.relative_to(root).parts]
 with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=2) as archive:
  for p in files:archive.write(p,'dsh-env-kit/'+p.relative_to(root).as_posix())
@@ -33,9 +33,9 @@ print(json.dumps({'archive':target.name,'bytes':target.stat().st_size,'sha256':d
 release_files=[target]
 if args.electron_archive:
  offline=target.with_name('dsh-env-kit-'+manifest['version']+'-offline-win-x64.zip')
- guide='''# 安装（Windows x64）
+ guide=f'''# 安装（Windows x64）
 
-1. 安装官方 DeepSeek Harness 0.2.2-rc.1，打开一次，再完全退出（右下角托盘图标 → 退出）。
+1. 安装官方 DeepSeek Harness {manifest['hostVersion']}，打开一次，再完全退出（右下角托盘图标 → 退出）。
 2. 把这个压缩包整个解压，打开 dsh-env-kit 文件夹，双击 Install.cmd。
 3. 看到“安装完成”后，直接从 DeepSeek Harness 的官方图标打开。
 
@@ -45,9 +45,9 @@ if args.electron_archive:
 '''
  with zipfile.ZipFile(offline,'w',zipfile.ZIP_STORED) as archive:
   for p in files:archive.write(p,'dsh-env-kit/'+p.relative_to(root).as_posix())
-  archive.write(args.electron_archive,'electron-v45.1.0-win32-x64.zip')
+  archive.write(args.electron_archive,'electron-v'+manifest['companion']['version']+'-win32-x64.zip')
   archive.writestr('INSTALL-OFFLINE.zh-CN.md',guide.encode('utf-8'))
  release_files.append(offline)
  print(json.dumps({'offlineArchive':offline.name,'bytes':offline.stat().st_size}))
 sumfile=target.with_name('dsh-env-kit-'+manifest['version']+'-SHA256SUMS.txt')
-sumfile.write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name+'\n' for p in release_files),encoding='utf-8')
+sumfile.write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name+'\n' for p in release_files),encoding='utf-8',newline='\n')

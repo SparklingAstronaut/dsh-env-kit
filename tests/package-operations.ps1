@@ -32,7 +32,7 @@ try {
 # A new directory with no installed packages exercises every recorded source.
 $clean = Join-Path ([IO.Path]::GetTempPath()) ('DSH clean restore ' + [guid]::NewGuid())
 foreach ($file in Get-ChildItem -LiteralPath $DshHome -File -Recurse -Force) {
-    $relative = [IO.Path]::GetRelativePath($DshHome,$file.FullName)
+    $relative = $file.FullName.Substring($DshHome.TrimEnd('\').Length + 1)
     if ($relative.StartsWith('profiles\desktop\node_modules\')) { continue }
     $target = Join-Path $clean $relative
     $null = New-Item -ItemType Directory -Path (Split-Path $target -Parent) -Force
