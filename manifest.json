@@ -1,11 +1,11 @@
 {
   "format": 1,
-  "version": "1.2.0",
+  "version": "1.3.0",
   "hostVersion": "0.3.0-rc.2",
   "platform": "win32-x64",
   "payload": {
     "file": "vendor/plugins-win-x64.zip",
-    "sha256": "a877ee9fb2261e7c41ac3698c9c1a50b648546e8c54c18c581fc04c1e0f688c4"
+    "sha256": "207406ae1044cbd28c9c8b4d484d83c0cb18f50e3e458dcd5d1999976b6735a5"
   },
   "plugins": [
     {
@@ -45,6 +45,14 @@
       "sha256": "396d619f299a930ff08cca3a79ad47add491c0279dc82db82c22e42b008806ac",
       "updatePolicy": "manual-versioned-archive",
       "repository": "https://github.com/PerryLink/dsh-doublecheck"
+    },
+    {
+      "name": "dsh-ego-browser",
+      "version": "0.17.2",
+      "source": "file:./pinned-packages/dsh-ego-browser-0.17.2.tgz",
+      "sha256": "3ee3250bd2c1de75896ed2dda39c2e0f5ea92eff6d0dacde33781e555e9628d5",
+      "updatePolicy": "manual-versioned-archive",
+      "repository": "https://github.com/omdsh-dev/dsh-ego-browser"
     },
     {
       "name": "dsh-gemini-voice",
@@ -133,12 +141,15 @@
     "@deepseek-ai/dsh-experimental-voice-input-bundle",
     "@deepseek-ai/dsh-experimental-auto-review",
     "@deepseek-ai/dsh-experimental-inspector-profile",
+    "@deepseek-ai/dsh-experimental-plugin-market-bundle",
+    "@deepseek-ai/dsh-experimental-session-search",
     "dsh-paste-spill",
     "dsh-whale-desktop-integration",
     "dsh-gemini-voice",
     "dsh-voice-router",
     "dsh-voice-notify",
     "dsh-doublecheck",
+    "dsh-ego-browser",
     "superpowers-dsh",
     "dsh-computer-use-win",
     "dsh-suggest-ghost",

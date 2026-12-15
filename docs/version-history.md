@@ -1,9 +1,10 @@
 # 版本记录
 
-当前使用版本为 **1.2.0**：适配官方 DSH 0.3.0-rc.2，插件直接装进官方 DSH，只有一个入口。下面列的是版本演进，不是当前待解决清单。
+当前使用版本为 **1.3.0**：适配官方 DSH 0.3.0-rc.2，插件直接装进官方 DSH，只有一个入口。下面列的是版本演进，不是当前待解决清单。
 
 | 版本 | 主要变化 |
 | --- | --- |
+| 1.3.0 | 新增 dsh-ego-browser 0.17.2（浏览器自动化，GPL-3.0-only）；默认启用官方 Custom plugin indexes 并预置 Awesome DSH Plugin 社区索引源，默认启用官方 Session search；补齐 schemastery 3.18.0、cosmokit 1.8.1 传递依赖（生产包 22 个）。 |
 | 1.2.0 | 适配官方 DSH 0.3.0-rc.2：插件升级到 better-sidebar 0.35.1、deepseek-chat 0.3.0、doublecheck 0.9.38、paste-spill 0.5.0、local-llm-controller 2.1.3、suggest-ghost 0.13.0-beta.0（含 DSH 0.3 兼容与无发光修复）、whale-girl 0.2.3（含路由匿名兼容修复）；生产依赖精简为 19 个包。 |
 | 1.1.0 | 改为装进官方 DSH 数据目录：不再新建独立目录，取消专用启动器，从官方图标启动；Windows 自带 PowerShell 即可安装；安装前自动备份并保留已有设置与其他插件；桌宠联动在没有启动器时使用官方默认目录。插件版本与 1.0.5 相同。 |
 | 1.0.5 | CHAT 0.2.26 支持文字头像，密码登录、切换、刷新、重启实测通过；其他插件修复与固定安装来源保留。 |
@@ -13,4 +14,4 @@
 | 1.0.1 | 加入 CHAT/HARNESS 网页聊天和 Google 登录适配。 |
 | 1.0.0 | 首次发布隔离安装、备份恢复与桌宠组件支持。 |
 
-历史版本仅用于追溯或回退。新安装请使用 [1.2.0 下载页](https://github.com/SparklingAstronaut/dsh-env-kit/releases/tag/v1.2.0)。
+历史版本仅用于追溯或回退。新安装请使用 [1.3.0 下载页](https://github.com/SparklingAstronaut/dsh-env-kit/releases/tag/v1.3.0)。

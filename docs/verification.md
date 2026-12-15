@@ -1,4 +1,16 @@
-# 当前验证结果：1.2.0 已更新并通过本地检查
+# 当前验证结果：1.3.0
+
+## 1.3.0 新增（2026-12-15，macOS 离线验证）
+
+本轮只在 macOS 上完成了新增部分的离线检查，未在 Windows 上重跑 PowerShell 安装/撤销全量测试；Windows 结果见 GitHub Actions。
+
+| 项目 | 结果 |
+|---|---|
+| `python tests/audit.py`（3074 个文件、15 个插件、密钥与个人路径扫描） | 通过，0 项发现 |
+| 空目录 `pnpm install --frozen-lockfile --ignore-scripts`（pnpm 11.28.5） | 通过，能从 tarball 与锁文件还原 |
+| DSH 0.3.0-rc.2 macOS：dsh-ego-browser 0.17.2 | 已加载；`ego_navigate` / `ego_snapshot` 实测 example.com |
+| 官方 Custom plugin indexes + Awesome DSH Plugin 索引源 | 拉取成功；搜索 browser 返回 506 条 |
+| 官方 Session search | 可用；本机 3 个 v0 旧会话的内联 file 块缺 `attachment`，会触发全局 `SESSION_QUERY_PERSISTENCE_FAILED`（上游讨论 #4811），隔离后恢复 |
 
 ## 1.2.0 适配 DSH 0.3.0-rc.2（2026-12-15 本地实测）
 

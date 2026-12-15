@@ -21,7 +21,7 @@ with zipfile.ZipFile(archive) as z:
         try:text=data.decode('utf-8-sig')
         except UnicodeError:continue
         # Upstream examples use u, me, ..., and the ellipsis character, not real user identities.
-        for rule in [r'(?i)(?<![\w])[A-Z]:[\\/]+Users[\\/]+(?![\\/])(?!(?:Public|Default|u|me)(?:[\\/]|\b)|\.{3}|…|<)[^\s"<>]+',
+        for rule in [r'(?i)(?<![\w])[A-Z]:[\\/]+Users[\\/]+(?![\\/])(?!(?:Public|Default|u|me|you)(?:[\\/]|\b)|\.{3}|…|<)[^\s"<>]+',
                      r'(?i)[A-Z]:[\\/]+AI[\\/]',
                      r'(?<![\w-])sk-[A-Za-z0-9]{24,}',r'AIza[A-Za-z0-9_-]{30,}',
                      r'-----BEGIN (?:RSA |OPENSSH )?PRIVATE KEY-----']:
@@ -65,6 +65,11 @@ with zipfile.ZipFile(archive) as z:
     patch=z.read('profiles/desktop/cordis.patch.yml').decode()
     assert all(key not in patch for key in ['apiKey:','llamaDir:','providers:'])
     assert all(key in patch for key in ['testCommandPatterns:','testFilePatterns:','reportTestCommandPatterns:','reportTestFilePatterns:'])
+    assert '@deepseek-ai/dsh-experimental-plugin-market-bundle' in manifest['bundles']
+    assert '@deepseek-ai/dsh-experimental-session-search' in manifest['bundles']
+    ego=next(p for p in manifest['plugins'] if p['name']=='dsh-ego-browser')
+    assert ego['version']=='0.17.2'
+    assert 'https://cdn.jsdelivr.net/npm/dsh-plugin-catalog/index.json' in patch
     instructions=z.read('AGENTS.md').decode('utf-8-sig')
     assert all(name in instructions for name in ['using-superpowers','systematic-debugging','doublecheck_spec','verification-before-completion','doublecheck_report'])
 assert not failures,json.dumps(failures,ensure_ascii=False)

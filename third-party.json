@@ -41,6 +41,19 @@
     ]
   },
   {
+    "name": "cosmokit",
+    "version": "1.8.1",
+    "path": "profiles/desktop/node_modules/cosmokit",
+    "license": "MIT",
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/shigma/cosmokit.git"
+    },
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  {
     "name": "dsh-better-sidebar",
     "version": "0.35.1",
     "path": "profiles/desktop/node_modules/dsh-better-sidebar",
@@ -96,6 +109,19 @@
     "repository": {
       "type": "git",
       "url": "git+https://github.com/PerryLink/dsh-doublecheck.git"
+    },
+    "licenseFiles": [
+      "LICENSE"
+    ]
+  },
+  {
+    "name": "dsh-ego-browser",
+    "version": "0.17.2",
+    "path": "profiles/desktop/node_modules/dsh-ego-browser",
+    "license": "GPL-3.0-only",
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/omdsh-dev/dsh-ego-browser.git"
     },
     "licenseFiles": [
       "LICENSE"
@@ -175,6 +201,17 @@
     "licenseFiles": [
       "LICENSE"
     ]
+  },
+  {
+    "name": "schemastery",
+    "version": "3.18.0",
+    "path": "profiles/desktop/node_modules/schemastery",
+    "license": "MIT",
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/shigma/schemastery.git",
+      "directory": "packages/core"
+    }
   },
   {
     "name": "superpowers-dsh",
