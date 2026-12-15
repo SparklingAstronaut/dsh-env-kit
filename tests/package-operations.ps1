@@ -54,7 +54,7 @@ try {
     try { Test-Payload $clean } catch { $rejected = $true }
     if (-not $rejected) { throw 'Changed plugin source was not rejected.' }
 } finally { [IO.File]::WriteAllBytes($profilePath,$original) }
-$client = Join-Path $clean 'profiles\desktop\node_modules\dsh-better-sidebar\client.js'
+$client = Join-Path $clean 'profiles\desktop\node_modules\dsh-better-sidebar\lib\client.js'
 $original = [IO.File]::ReadAllBytes($client)
 try {
     [IO.File]::AppendAllText($client,"`n// unexpected replacement")
