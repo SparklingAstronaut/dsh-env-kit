@@ -16,6 +16,12 @@ jobs:
           version: '11.28.5'
       - name: Validate payload, secrets and paths
         run: python tests/audit.py
+      - name: Migrate retired voice plugins (PowerShell 7)
+        shell: pwsh
+        run: ./tests/voice-migration.ps1
+      - name: Migrate retired voice plugins (Windows PowerShell 5.1)
+        shell: powershell
+        run: ./tests/voice-migration.ps1
       - name: Install into official-style homes (fresh, existing, repeat, undo)
         shell: pwsh
         run: ./tests/official-home-install.ps1

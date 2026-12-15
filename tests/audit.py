@@ -55,8 +55,13 @@ with zipfile.ZipFile(archive) as z:
             assert re.fullmatch(r'\d+\.\d+\.\d+(?:[-+][\w.-]+)?',source),source
     assert profile['dshEnvKit']['version']==manifest['version']
     assert 'profiles/desktop/pnpm-lock.yaml' in actual
-    voice=next(p for p in manifest['plugins'] if p['name']=='dsh-gemini-voice')
-    assert voice['version']=='0.3.7' and voice['release']=='v0.3.7'
+    retired={p['name'] for p in manifest['retiredPlugins']}
+    assert {'dsh-gemini-voice','dsh-voice-router'} <= retired
+    assert not any(p['name'] in retired for p in manifest['plugins'])
+    assert not any(name in manifest['bundles'] for name in retired)
+    assert '@deepseek-ai/dsh-experimental-voice-input-bundle' in manifest['bundles']
+    assert manifest['version']=='1.4.0'
+    assert not any('dsh-gemini-voice' in name or 'dsh-voice-router' in name for name in actual)
     chat=next(p for p in manifest['plugins'] if p['name']=='dsh-deepseek-chat')
     assert chat['source'].startswith('file:./pinned-packages/')
     assert chat['version']=='0.3.0'

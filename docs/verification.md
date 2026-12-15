@@ -1,4 +1,17 @@
-# 当前验证结果：1.3.0
+# 当前验证结果：1.4.0
+
+## 1.4.0 移除第三方语音插件（2026-12-16）
+
+| 项目 | 结果 |
+|---|---|
+| `python tests/audit.py`（3052 个文件、13 个插件、密钥与个人路径扫描） | 通过，0 项发现 |
+| `tests/voice-migration.ps1`（PowerShell 7.7.1） | 通过：退役插件的依赖、启用项、文件、固定包、lock 与旧语音选择被移除；无关插件、设置保留；再次运行无操作 |
+| 旧负载 lock 经 `Remove-RetiredKitLockEntries` 处理后 | 与新 `pnpm-lock.yaml` 逐字节一致 |
+| 新负载解压后 `node tests/contracts.mjs` | 通过，91 项检查 |
+| macOS DSH 0.3.0-rc.2 实际 catalog / 转写 | 两个旧 bundle 已卸载；speech catalog 选择 auto → deepseek-asr，`ready`；5.78 秒规范 WAV 的正式转写返回文本，约 1.65 秒 |
+| Windows PowerShell 7 / 5.1 安装、撤销与包操作 | 由 GitHub Actions 的 [Verify portable kit](../.github/workflows/verify.yml) 执行 |
+
+在 macOS PowerShell 7.7.1 上用临时路径兼容垫片运行 `tests/official-home-install.ps1` 也通过。本轮没有重新测试真实麦克风采集、DeepSeek 登录界面、本地 SenseVoice 模型下载或付费语音服务。
 
 ## 1.3.0 新增（2026-12-15，macOS 离线验证）
 

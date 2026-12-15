@@ -48,19 +48,19 @@ $profilePath = Join-Path $clean 'profiles\desktop\package.json'
 $original = [IO.File]::ReadAllBytes($profilePath)
 try {
     $profile = Read-Json $profilePath
-    $profile.dependencies.'dsh-gemini-voice' = '0.3.4'
+    $profile.dependencies.'dsh-better-sidebar' = '0.3.4'
     Write-Json $profilePath $profile
     $rejected = $false
     try { Test-Payload $clean } catch { $rejected = $true }
-    if (-not $rejected) { throw 'Old voice source was not rejected.' }
+    if (-not $rejected) { throw 'Changed plugin source was not rejected.' }
 } finally { [IO.File]::WriteAllBytes($profilePath,$original) }
-$client = Join-Path $clean 'profiles\desktop\node_modules\dsh-gemini-voice\client.js'
+$client = Join-Path $clean 'profiles\desktop\node_modules\dsh-better-sidebar\client.js'
 $original = [IO.File]::ReadAllBytes($client)
 try {
     [IO.File]::AppendAllText($client,"`n// unexpected replacement")
     $rejected = $false
     try { Test-Payload $clean } catch { $rejected = $true }
-    if (-not $rejected) { throw 'Overwritten voice client was not rejected.' }
+    if (-not $rejected) { throw 'Overwritten plugin client was not rejected.' }
 } finally { [IO.File]::WriteAllBytes($client,$original) }
 # Moving a managed tree must not retain absolute store paths from its old home.
 $moved = Full-Path ($clean + ' moved')

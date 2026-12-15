@@ -56,10 +56,14 @@ $null = New-Item -ItemType Directory -Path $other -Force
 $stale = Join-Path $profileDir 'node_modules\dsh-gemini-voice'
 $null = New-Item -ItemType Directory -Path $stale -Force
 [IO.File]::WriteAllText((Join-Path $stale 'package.json'), '{"name":"dsh-gemini-voice","version":"0.3.4"}', $utf8)
-[IO.File]::WriteAllText((Join-Path $profileDir 'package.json'), '{"name":"dsh-profile-desktop","private":true,"dependencies":{"my-other-plugin":"9.9.9","dsh-gemini-voice":"0.3.4"},"dsh":{"profile":{"bundles":["@deepseek-ai/dsh-base","@deepseek-ai/dsh-web-app","my-other-plugin","dsh-gemini-voice"]}}}', $utf8)
+$staleRouter = Join-Path $profileDir 'node_modules\dsh-voice-router'
+$null = New-Item -ItemType Directory -Path $staleRouter -Force
+[IO.File]::WriteAllText((Join-Path $staleRouter 'package.json'), '{"name":"dsh-voice-router","version":"0.1.2"}', $utf8)
+[IO.File]::WriteAllText((Join-Path $profileDir 'package.json'), '{"name":"dsh-profile-desktop","private":true,"dependencies":{"my-other-plugin":"9.9.9","dsh-gemini-voice":"0.3.4","dsh-voice-router":"0.1.2"},"dsh":{"profile":{"bundles":["@deepseek-ai/dsh-base","@deepseek-ai/dsh-web-app","my-other-plugin","dsh-gemini-voice","dsh-voice-router"]}}}', $utf8)
 [IO.File]::WriteAllText((Join-Path $profileDir 'pnpm-lock.yaml'), "user lock`n", $utf8)
 $userSettings = "- id: locale`r`n  config:`r`n    preference: en`r`n- id: agent-default-model`r`n  config:`r`n    model: mine`r`n"
-[IO.File]::WriteAllText((Join-Path $profileDir 'cordis.patch.yml'), $userSettings, $utf8)
+$legacySpeech = "- id: speech-to-text`r`n  name: `"@deepseek-ai/dsh-experimental-speech-to-text`"`r`n  config:`r`n    defaultProvider: gemini-cloud`r`n    language: auto`r`n"
+[IO.File]::WriteAllText((Join-Path $profileDir 'cordis.patch.yml'), ($userSettings + $legacySpeech), $utf8)
 [IO.File]::WriteAllText((Join-Path $used 'AGENTS.md'), "my own rules`n", $utf8)
 $before = [IO.File]::ReadAllText((Join-Path $profileDir 'package.json'))
 $run = Invoke-Install $used -OwnLockfile
@@ -68,11 +72,17 @@ Assert-That (($run.result.extras -join ',') -eq 'my-other-plugin') 'other plugin
 Assert-That ($package.dependencies.'my-other-plugin' -eq '9.9.9') 'other plugin declaration kept'
 Assert-That (Test-Path -LiteralPath (Join-Path $other 'package.json')) 'other plugin files kept'
 Assert-That (@($package.dsh.profile.bundles) -contains 'my-other-plugin') 'other bundle kept'
-Assert-That (@($package.dsh.profile.bundles | Where-Object { $_ -eq 'dsh-gemini-voice' }).Count -eq 1) 'no duplicate bundle'
+Assert-That (-not (Test-Member $package.dependencies 'dsh-gemini-voice')) 'retired Gemini voice dependency removed'
+Assert-That (-not (Test-Member $package.dependencies 'dsh-voice-router')) 'retired voice router dependency removed'
+Assert-That (@($package.dsh.profile.bundles) -notcontains 'dsh-gemini-voice') 'retired Gemini voice bundle disabled'
+Assert-That (@($package.dsh.profile.bundles) -notcontains 'dsh-voice-router') 'retired voice router bundle disabled'
+Assert-That (-not (Test-Path -LiteralPath $stale)) 'retired Gemini voice files removed'
+Assert-That (-not (Test-Path -LiteralPath $staleRouter)) 'retired voice router files removed'
 Assert-That ([IO.File]::ReadAllText((Join-Path $profileDir 'pnpm-lock.yaml')) -eq "user lock`n") 'existing lockfile left for the package manager'
 $settings = [IO.File]::ReadAllText((Join-Path $profileDir 'cordis.patch.yml'))
 Assert-That ($settings.StartsWith($userSettings.TrimEnd())) 'user settings untouched'
 Assert-That (([regex]::Matches($settings,'(?m)^- id: locale')).Count -eq 1 -and $settings.Contains('preference: en')) 'user language choice wins'
+Assert-That (-not $settings.Contains('- id: speech-to-text')) 'retired speech selection cleared back to official default'
 Assert-That ($settings.Contains('- id: doublecheck-guard') -and $settings.Contains('- id: doublecheck-grill')) 'missing defaults appended'
 Assert-That ([IO.File]::ReadAllText((Join-Path $used 'AGENTS.md')) -eq "my own rules`n") 'user instructions untouched'
 Assert-That ($run.result.settings -eq 'merged') 'settings merged'
@@ -84,7 +94,7 @@ Assert-That ($run2.result.settings -eq 'kept') 'repeat install adds nothing'
 Restore-KitBackup $used $run.backup $true
 Assert-That ([IO.File]::ReadAllText((Join-Path $profileDir 'package.json')) -eq $before) 'undo restores declarations'
 Assert-That ((Read-Json (Join-Path $stale 'package.json')).version -eq '0.3.4') 'undo restores previous plugin files'
-Assert-That ([IO.File]::ReadAllText((Join-Path $profileDir 'cordis.patch.yml')) -eq $userSettings) 'undo restores settings'
+Assert-That ([IO.File]::ReadAllText((Join-Path $profileDir 'cordis.patch.yml')) -eq ($userSettings + $legacySpeech)) 'undo restores settings'
 
 # 3. Settings in a shape this kit does not understand are left alone.
 $odd = Join-Path $Work 'odd.yml'

@@ -159,9 +159,88 @@ function Merge-Settings([string]$KitFile,[string]$UserFile) {
     [IO.File]::WriteAllText($UserFile, ($user.TrimEnd("`r","`n") + "`n" + $add.ToString()), $utf8)
     'merged'
 }
+# 1.3.x 曾附带第三方 Gemini / 阿里云语音插件。1.4.0 起官方语音输入已内置 DeepSeek 云端识别。
+# 只处理 manifest.retiredPlugins 列出的旧套件插件，其他依赖、启用项与用户设置不动。
+function Remove-RetiredKitLockEntries([string]$Path,[string[]]$Names) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return }
+    $lines = [IO.File]::ReadAllLines($Path)
+    $out = New-Object Collections.Generic.List[string]
+    $i = 0
+    while ($i -lt $lines.Length) {
+        $line = $lines[$i]
+        $trim = $line.TrimStart(' ')
+        $indent = $line.Length - $trim.Length
+        $isHeader = $false
+        foreach ($name in $Names) {
+            if ($trim.StartsWith($name + ':') -or $trim.StartsWith($name + '@')) { $isHeader = $true; break }
+        }
+        if ($isHeader) {
+            $i++
+            while ($i -lt $lines.Length -and $lines[$i].Trim().Length -gt 0 -and ($lines[$i].Length - $lines[$i].TrimStart(' ').Length) -gt $indent) { $i++ }
+            continue
+        }
+        $out.Add($line)
+        $i++
+    }
+    [IO.File]::WriteAllText($Path, (($out -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
+}
+function Remove-RetiredSpeechSelection([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return }
+    $text = [IO.File]::ReadAllText($Path)
+    if ($text -notmatch '(?m)^- id:\s*["'']?speech-to-text["'']?\s*$') { return }
+    $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $lines = $text -split "`r?`n"
+    $out = New-Object Collections.Generic.List[string]
+    $skip = $false
+    foreach ($line in $lines) {
+        if ($skip) {
+            if ($line -match '^- ') { $skip = $false } else { continue }
+        }
+        if ($line -match '^- id:\s*["'']?speech-to-text["'']?\s*$') { $skip = $true; continue }
+        $out.Add($line)
+    }
+    [IO.File]::WriteAllText($Path, (($out -join $newline).TrimEnd("`r","`n") + $newline), (New-Object Text.UTF8Encoding($false)))
+}
+function Remove-RetiredKitPlugins([string]$ProfileDir,$Manifest) {
+    if (-not (Test-Member $Manifest 'retiredPlugins')) { return $false }
+    $retired = @($Manifest.retiredPlugins)
+    if (-not $retired.Count) { return $false }
+    $names = @($retired | ForEach-Object { $_.name })
+    $packagePath = Join-Path $ProfileDir 'package.json'
+    if (-not (Test-Path -LiteralPath $packagePath -PathType Leaf)) { return $false }
+    $package = Read-Json $packagePath
+    $deps = if (Test-Member $package 'dependencies') { $package.dependencies } else { $null }
+    $hasDeps = $false
+    if ($deps) { foreach ($name in $names) { if (Test-Member $deps $name) { $hasDeps = $true; break } } }
+    $bundles = @()
+    if ((Test-Member $package 'dsh') -and (Test-Member $package.dsh 'profile') -and (Test-Member $package.dsh.profile 'bundles')) { $bundles = @($package.dsh.profile.bundles) }
+    $hasBundle = $false
+    foreach ($name in $names) { if ($bundles -contains $name) { $hasBundle = $true; break } }
+    if (-not $hasDeps -and -not $hasBundle) { return $false }
+
+    if ($deps) { foreach ($name in $names) { if (Test-Member $deps $name) { $deps.PSObject.Properties.Remove($name) } } }
+    if ($hasBundle) { Set-Member $package.dsh.profile 'bundles' @($bundles | Where-Object { $names -notcontains $_ }) }
+    Write-Json $packagePath $package
+
+    $modules = Join-Path $ProfileDir 'node_modules'
+    foreach ($name in $names) {
+        $dir = Join-Path $modules $name
+        if (Test-Path -LiteralPath $dir) { Remove-Tree $dir }
+    }
+    foreach ($plugin in $retired) {
+        if (Test-Member $plugin 'lastSource') {
+            $pin = Join-Path $ProfileDir ($plugin.lastSource -replace '^file:\./','')
+            if (Test-Path -LiteralPath $pin) { Remove-Item -LiteralPath $pin -Force }
+        }
+    }
+    Remove-RetiredKitLockEntries (Join-Path $ProfileDir 'pnpm-lock.yaml') $names
+    Remove-RetiredSpeechSelection (Join-Path $ProfileDir 'cordis.patch.yml')
+    $true
+}
 function Install-KitProfile([string]$Stage,[string]$ProfileDir,$Manifest) {
     $source = Join-Path $Stage 'profiles\desktop'
     $null = New-Item -ItemType Directory -Path $ProfileDir -Force
+    $null = Remove-RetiredKitPlugins $ProfileDir $Manifest
     $kitPackage = Read-Json (Join-Path $source 'package.json')
     $kitNames = @($Manifest.plugins | ForEach-Object { $_.name })
     $packagePath = Join-Path $ProfileDir 'package.json'

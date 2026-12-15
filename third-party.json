@@ -128,15 +128,6 @@
     ]
   },
   {
-    "name": "dsh-gemini-voice",
-    "version": "0.3.7",
-    "path": "profiles/desktop/node_modules/dsh-gemini-voice",
-    "license": "MIT",
-    "licenseFiles": [
-      "LICENSE"
-    ]
-  },
-  {
     "name": "dsh-local-llm-controller",
     "version": "2.1.3",
     "path": "profiles/desktop/node_modules/dsh-local-llm-controller",
@@ -179,15 +170,6 @@
     "name": "dsh-voice-notify",
     "version": "1.0.0",
     "path": "profiles/desktop/node_modules/dsh-voice-notify",
-    "license": "MIT",
-    "licenseFiles": [
-      "LICENSE"
-    ]
-  },
-  {
-    "name": "dsh-voice-router",
-    "version": "0.1.2",
-    "path": "profiles/desktop/node_modules/dsh-voice-router",
     "license": "MIT",
     "licenseFiles": [
       "LICENSE"

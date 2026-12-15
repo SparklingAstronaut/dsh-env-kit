@@ -24,9 +24,7 @@ function parseKitConfig(text) {
   return entries;
 }
 for (const [name,file,id,label] of [
-  ['dsh-gemini-voice','client.js','gemini-voice','语音'],
   ['dsh-computer-use-win','mcp/client.js','computer-use','电脑操控'],
-  ['dsh-voice-router','client.js','voice-router','语音路由'],
   ['dsh-whale-desktop-integration','client.js','whale-desktop','虚拟宠物']
 ]) {
   let exported;
@@ -89,8 +87,8 @@ turn({header:{id:'child',origin:'subagent'}});
 assert.equal(spoken,1);checks++;
 const ghost=fs.readFileSync(path.join(modules,'dsh-suggest-ghost','lib','client.js'),'utf8');
 assert.match(ghost,/text-shadow\s*:\s*none/);checks++;
-const storage=await import(pathToFileURL(path.join(modules,'dsh-gemini-voice','storage.mjs')));
-assert.equal(storage.configDirectory('win32',{DSH_HOME:home,DSH_GEMINI_VOICE_HOME:path.join(home,'gemini-voice')},'unused'),path.join(home,'gemini-voice'));checks++;
+assert.equal(fs.existsSync(path.join(modules,'dsh-gemini-voice')),false,'retired Gemini voice is absent');checks++;
+assert.equal(fs.existsSync(path.join(modules,'dsh-voice-router')),false,'retired voice router is absent');checks++;
 const config=parseKitConfig(fs.readFileSync(path.join(home,'profiles','desktop','cordis.patch.yml'),'utf8'));
 const profile=JSON.parse(fs.readFileSync(path.join(home,'profiles','desktop','package.json'),'utf8'));
 const lockText=fs.readFileSync(path.join(home,'profiles','desktop','pnpm-lock.yaml'),'utf8');

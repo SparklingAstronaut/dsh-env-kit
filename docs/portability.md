@@ -3,14 +3,14 @@
 所有改动仅限所需适配，来源版本保存在 manifest 中，最终文件以 payload-files 的 SHA-256 为准。
 
 - 语音提醒：去掉指向原电脑个人脚本目录的依赖，随插件提供 Windows System.Speech 提醒脚本。通知仍只触发于用户发起的主会话成功完成，取消、子任务和重复结束事件不重复播报。
+- 语音识别：1.4.0 起移除被官方语音输入取代的 dsh-gemini-voice 0.3.7 与 dsh-voice-router 0.1.2，保留官方语音输入 Bundle 的 DeepSeek 云端识别与本地 SenseVoice。旧版套件升级时，安装脚本按 manifest.retiredPlugins 移除这两个插件的依赖、启用项、固定包、锁定项与旧 speech-to-text 设置，并恢复官方默认「自动」。
 - 本地模型控制器：通过启动器或 Electron 的实际 resources 路径定位官方运行库，不依赖原电脑盘符。保留原本地模型启停逻辑，不复制模型路径或密钥。
 - 首次注册本地模型：使用通用 `dsh-local` 标识；点击“添加到模型列表”时允许创建缺失的供应商，模型显示名来自实际文件名。不会写入原作者的供应商标识或固定模型名称，也不在日志中打印鉴权头。
-- 语音配置：从官方图标启动时，Gemini 和语音路由的密钥与配置保存在官方数据目录下各自的文件夹里。明确设置的 `DSH_GEMINI_VOICE_HOME` 等进程环境变量仍遵守上游规则。
-- 设置导航：语音、语音路由、电脑操控、本地模型、虚拟宠物使用官方 `settings.section.icon` 注册麦克风、显示器和芯片。标签只保留文字，不再靠旧界面 CSS 隐藏齿轮。
+- 设置导航：电脑操控、本地模型、虚拟宠物使用官方 `settings.section.icon` 注册显示器和芯片。标签只保留文字，不再靠旧界面 CSS 隐藏齿轮。
 - 桌面宠物：组件、配置和位置保存在 DSH 数据目录的 `companions\whale-desktop`。1.1.0 起，没有设置 `DSH_HOME` 时使用官方默认目录 `%USERPROFILE%\.dsh`，因此不需要启动器。
 - Ghost：保留 `text-shadow:none` 的无发光补丁。
-- 打包：全部 15 个插件保留相对路径 tarball、SHA-256 与 pnpm 锁定文件，固定生产依赖，去掉 npm/pnpm 本机状态、junction、源码映射和测试夹具。所有运行文件都是真实文件；不复制任何应用核心、用户会话、凭据、日志、运行缓存或模型权重。
-- 默认配置：中文、Doublecheck 提醒级别、官方插件索引源、关闭自动对抗审查。模型、语音密钥和本地路径由使用者自行填写。
+- 打包：全部 13 个插件保留相对路径 tarball、SHA-256 与 pnpm 锁定文件，固定生产依赖，去掉 npm/pnpm 本机状态、junction、源码映射和测试夹具。所有运行文件都是真实文件；不复制任何应用核心、用户会话、凭据、日志、运行缓存或模型权重。
+- 默认配置：中文、Doublecheck 提醒级别、官方插件索引源、关闭自动对抗审查。模型和本地路径由使用者自行填写。
 - 插件市场与会话搜索：默认启用官方 Custom plugin indexes、官方 Session search，并预置 Awesome DSH Plugin 社区索引源。旧 v0 会话如果带有旧式内联文件块（缺少 `attachment`），会使 Session search 报 `session history storage is unavailable`；先将其移出活动会话目录即可恢复，详见 README 的说明。
 - 浏览器自动化：dsh-ego-browser 0.17.2（GPL-3.0-only）使用包内运行时与本机 Chrome/Chromium；不携带浏览器配置或登录态。其 npm 依赖 schemastery 3.18.0、cosmokit 1.8.1 一并固定。
 
