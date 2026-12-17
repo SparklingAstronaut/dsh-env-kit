@@ -1,12 +1,305 @@
 {
-  "format": 1,
-  "version": "1.4.0",
+  "format": 2,
+  "version": "2.0.0",
   "hostVersion": "0.3.0-rc.2",
-  "platform": "win32-x64",
+  "platforms": [
+    "win32-x64",
+    "darwin-arm64"
+  ],
   "payload": {
-    "file": "vendor/plugins-win-x64.zip",
-    "sha256": "a93da5477fe238b1a761adb5c51503fbb75d1eb6a2193759665f07ddfc167d88"
+    "file": "vendor/plugins-shared.zip",
+    "sha256": "d08cabe2eedc136560e22d3e17d836cf546ef2e95a6992199e834533aadbc52e"
   },
+  "officialBundles": [
+    "@deepseek-ai/dsh-base",
+    "@deepseek-ai/dsh-web-app",
+    "@deepseek-ai/dsh-desktop-host",
+    "@deepseek-ai/dsh-experimental-voice-input-bundle",
+    "@deepseek-ai/dsh-experimental-auto-review",
+    "@deepseek-ai/dsh-experimental-inspector-profile",
+    "@deepseek-ai/dsh-experimental-plugin-market-bundle",
+    "@deepseek-ai/dsh-experimental-session-search"
+  ],
+  "components": [
+    {
+      "id": "core",
+      "title": "核心跨平台插件",
+      "description": "默认安装：通用侧栏、上下文、CHAT、工程检查、浏览器自动化、工程/绘图技能与额度面板。",
+      "default": true,
+      "platforms": [
+        "win32-x64",
+        "darwin-arm64"
+      ],
+      "modules": [
+        "@deepseek-ai/cosmokit",
+        "@deepseek-ai/schemastery",
+        "@standard-schema/spec",
+        "cosmokit",
+        "schemastery",
+        "ws",
+        "zod"
+      ]
+    },
+    {
+      "id": "opencode",
+      "title": "OpenCode Go",
+      "description": "可选：仅安装 OpenCode Go 模型供应器及其依赖，不包含任何账号或密钥。",
+      "default": false,
+      "platforms": [
+        "win32-x64",
+        "darwin-arm64"
+      ],
+      "modules": [
+        "@aws/lambda-invoke-store",
+        "@aws-crypto/crc32",
+        "@aws-crypto/sha256-browser",
+        "@aws-crypto/sha256-js",
+        "@aws-crypto/supports-web-crypto",
+        "@aws-crypto/util",
+        "@aws-sdk/client-cognito-identity",
+        "@aws-sdk/core",
+        "@aws-sdk/credential-provider-cognito-identity",
+        "@aws-sdk/credential-provider-env",
+        "@aws-sdk/credential-provider-http",
+        "@aws-sdk/credential-provider-ini",
+        "@aws-sdk/credential-provider-login",
+        "@aws-sdk/credential-provider-node",
+        "@aws-sdk/credential-provider-process",
+        "@aws-sdk/credential-provider-sso",
+        "@aws-sdk/credential-provider-web-identity",
+        "@aws-sdk/credential-providers",
+        "@aws-sdk/nested-clients",
+        "@aws-sdk/signature-v4-multi-region",
+        "@aws-sdk/token-providers",
+        "@aws-sdk/types",
+        "@aws-sdk/util-locate-window",
+        "@aws-sdk/xml-builder",
+        "@opencode/ai",
+        "@opencode/schema",
+        "@smithy/core",
+        "@smithy/credential-provider-imds",
+        "@smithy/eventstream-codec",
+        "@smithy/fetch-http-handler",
+        "@smithy/is-array-buffer",
+        "@smithy/node-http-handler",
+        "@smithy/signature-v4",
+        "@smithy/types",
+        "@smithy/util-buffer-from",
+        "@smithy/util-hex-encoding",
+        "@smithy/util-utf8",
+        "agent-base",
+        "aws4fetch",
+        "base64-js",
+        "bignumber.js",
+        "bowser",
+        "buffer-equal-constant-time",
+        "data-uri-to-buffer",
+        "debug",
+        "ecdsa-sig-formatter",
+        "effect",
+        "extend",
+        "fetch-blob",
+        "formdata-polyfill",
+        "gaxios",
+        "gcp-metadata",
+        "google-auth-library",
+        "google-logging-utils",
+        "https-proxy-agent",
+        "json-bigint",
+        "jwa",
+        "jws",
+        "ms",
+        "node-domexception",
+        "node-fetch",
+        "safe-buffer",
+        "tslib",
+        "undici",
+        "web-streams-polyfill"
+      ]
+    },
+    {
+      "id": "pet",
+      "title": "鲸鱼桌宠",
+      "description": "可选：网页宠物、桌面联动插件与 Electron 桌宠伴生应用（共享源码）。",
+      "default": false,
+      "platforms": [
+        "win32-x64",
+        "darwin-arm64"
+      ],
+      "modules": []
+    },
+    {
+      "id": "win-voice-notify",
+      "title": "Windows 完成语音提醒",
+      "description": "可选、仅 Windows x64：任务完成/取消时的语音提醒。",
+      "default": false,
+      "platforms": [
+        "win32-x64"
+      ],
+      "modules": []
+    },
+    {
+      "id": "win-local-llm",
+      "title": "Windows 本地模型控制器",
+      "description": "可选、仅 Windows x64：启停与配置本地推理服务。",
+      "default": false,
+      "platforms": [
+        "win32-x64"
+      ],
+      "modules": []
+    }
+  ],
+  "plugins": [
+    {
+      "name": "@tt-a1i/archify-dsh",
+      "version": "1.2.0",
+      "component": "core",
+      "source": "file:./pinned-packages/tt-a1i-archify-dsh-1.2.0.tgz",
+      "sha256": "6dbe684f5723d7ea07b1d66a0d3b1d4f810f4c58b889d3f2db1ea41d1f4d342a",
+      "updatePolicy": "manual-versioned-archive",
+      "repository": "https://github.com/tt-a1i/archify"
+    },
+    {
+      "name": "dsh-better-sidebar",
+      "version": "0.35.1",
+      "source": "file:./pinned-packages/dsh-better-sidebar-0.35.1.tgz",
+      "sha256": "05f7d18476b805facc821f70fffe71624c84e4566a0520be5839a63c16434ae6",
+      "updatePolicy": "manual-versioned-archive",
+      "repository": "https://github.com/omdsh-dev/DSH-better-sidebar",
+      "component": "core"
+    },
+    {
+      "name": "dsh-context",
+      "version": "0.83.1",
+      "source": "file:./pinned-packages/dsh-context-0.83.1-kit-1.0.2.tgz",
+      "sha256": "edb0d873284b365f877622420e5d9169f5fe2bb19ff87115887eb490ad8b57f1",
+      "updatePolicy": "manual-versioned-archive",
+      "component": "core"
+    },
+    {
+      "name": "dsh-deepseek-chat",
+      "version": "0.3.0",
+      "source": "file:./pinned-packages/dsh-deepseek-chat-0.3.0.tgz",
+      "sha256": "72973f96f3753bf3197c252f79801da3ceb82488638ef2f6fd8cb80752c3a74e",
+      "repository": "https://github.com/xingxingbk-git/dsh-deepseek-chat",
+      "updatePolicy": "manual-versioned-archive",
+      "component": "core"
+    },
+    {
+      "name": "dsh-doublecheck",
+      "version": "0.9.38",
+      "source": "file:./pinned-packages/dsh-doublecheck-0.9.38.tgz",
+      "sha256": "396d619f299a930ff08cca3a79ad47add491c0279dc82db82c22e42b008806ac",
+      "updatePolicy": "manual-versioned-archive",
+      "repository": "https://github.com/PerryLink/dsh-doublecheck",
+      "component": "core"
+    },
+    {
+      "name": "dsh-egm",
+      "version": "0.3.2-dsh030.2",
+      "component": "core",
+      "source": "file:./pinned-packages/dsh-egm-0.3.2-dsh030.2.tgz",
+      "sha256": "f028517ee9799df6dc028d6bf3a0f354a42210226cfcf2974b11d709f6bc85d8",
+      "updatePolicy": "manual-versioned-archive",
+      "note": "Vendored from SparklingAstronaut local DSH 0.3 fork, Apache-2.0; tests/backups excluded."
+    },
+    {
+      "name": "dsh-ego-browser",
+      "version": "0.17.2",
+      "source": "file:./pinned-packages/dsh-ego-browser-0.17.2.tgz",
+      "sha256": "3ee3250bd2c1de75896ed2dda39c2e0f5ea92eff6d0dacde33781e555e9628d5",
+      "updatePolicy": "manual-versioned-archive",
+      "repository": "https://github.com/omdsh-dev/dsh-ego-browser",
+      "component": "core"
+    },
+    {
+      "name": "dsh-paste-spill",
+      "version": "0.5.0",
+      "source": "file:./pinned-packages/dsh-paste-spill-0.5.0.tgz",
+      "sha256": "505f06aba4f55ee6812804d080cef474b223b1b30d1a31b9228010ea226ce171",
+      "updatePolicy": "manual-versioned-archive",
+      "repository": "https://github.com/winditer/dsh-paste-spill",
+      "component": "core"
+    },
+    {
+      "name": "dsh-quota-dashboard",
+      "version": "0.2.5",
+      "component": "core",
+      "source": "file:./pinned-packages/dsh-quota-dashboard-0.2.5.tgz",
+      "sha256": "6d6d89dee40ea52dc67afec2ae83911dcc164be006d6ba8e63c7887c6578e0af",
+      "updatePolicy": "manual-versioned-archive",
+      "repository": "https://github.com/bricika/dsh-quota-dashboard"
+    },
+    {
+      "name": "dsh-suggest-ghost",
+      "version": "0.13.0-beta.0",
+      "source": "file:./pinned-packages/dsh-suggest-ghost-0.13.0-beta.0-dsh030-noglow.tgz",
+      "sha256": "68a3526f9dd1a53f0595a7a1f4409585c8c35b23ff7cf3f86a472860aca2a0a2",
+      "updatePolicy": "manual-versioned-archive",
+      "repository": "https://github.com/dsh-plugin-collection/dsh-suggest-ghost",
+      "sourceRepository": "https://github.com/SparklingAstronaut/dsh-suggest-ghost",
+      "sourceCommit": "e9f6e91fb09e506058191c26ca8ed27179e4d4cd",
+      "note": "Local fork adds DSH 0.3 compatibility and removes ghost text glow.",
+      "component": "core"
+    },
+    {
+      "name": "superpowers-dsh",
+      "version": "0.5.0",
+      "source": "file:./pinned-packages/superpowers-dsh-0.5.0-kit-1.0.2.tgz",
+      "sha256": "adbdb0445996be41da5041fa1b2e1000dbb705831aa565c2fd6893c2ca78bc18",
+      "updatePolicy": "manual-versioned-archive",
+      "component": "core"
+    },
+    {
+      "name": "dsh-opencode-go",
+      "version": "0.7.0",
+      "component": "opencode",
+      "source": "file:./pinned-packages/dsh-opencode-go-0.7.0.tgz",
+      "sha256": "c267f18601963efbcfaf67d335c28f81b65c343f47dc878d42ede004332c857f",
+      "updatePolicy": "manual-versioned-archive",
+      "repository": "https://github.com/Duskriver/dsh-opencode-go"
+    },
+    {
+      "name": "dsh-whale-desktop-integration",
+      "version": "1.1.7",
+      "source": "file:./pinned-packages/dsh-whale-desktop-integration-1.1.7-kit-2.0.0.tgz",
+      "sha256": "584963a310a6e64f0a7cc69adc70bca2139c3061bafd396ae663cbe4f1eb8c5d",
+      "updatePolicy": "manual-versioned-archive",
+      "baseVersion": "1.1.6",
+      "patchSource": "docs/patches/whale-settings-icons.patch",
+      "note": "Kit 2.0.0 shared cross-platform source repackage (includes macOS-verified portable fixes).",
+      "component": "pet"
+    },
+    {
+      "name": "whale-girl",
+      "version": "0.2.3",
+      "source": "file:./pinned-packages/whale-girl-0.2.3-dsh030-auth.tgz",
+      "sha256": "652c6e2d791093a228580a3c4c35e58b54c4c2d6ed8c71f49ea06b86d2b95eb9",
+      "updatePolicy": "manual-versioned-archive",
+      "repository": "https://github.com/vlln/whale-girl",
+      "sourceRepository": "https://github.com/SparklingAstronaut/whale-girl",
+      "sourceCommit": "e27534871faf45a2d033c145b0ca01ea31ba190e",
+      "note": "Local fork makes pet HTTP routes anonymously reachable for DSH 0.3 desktop integration.",
+      "component": "pet"
+    },
+    {
+      "name": "dsh-voice-notify",
+      "version": "1.0.0",
+      "source": "file:./pinned-packages/dsh-voice-notify-1.0.0-kit-1.0.2.tgz",
+      "sha256": "a8fde6d1799fbcf3366a15603a1c3443613eca597cef582e035e86e01f927f21",
+      "updatePolicy": "manual-versioned-archive",
+      "component": "win-voice-notify"
+    },
+    {
+      "name": "dsh-local-llm-controller",
+      "version": "2.1.3",
+      "source": "file:./pinned-packages/dsh-local-llm-controller-2.1.3.tgz",
+      "sha256": "5f3a0451d0df528cc3bcd8b9e18cdaea24a788de6fb60c4d8e125755881f20b8",
+      "updatePolicy": "manual-versioned-archive",
+      "repository": "https://github.com/Lbunc/dsh-local-llm-controller",
+      "component": "win-local-llm"
+    }
+  ],
   "retiredPlugins": [
     {
       "name": "dsh-gemini-voice",
@@ -19,153 +312,44 @@
       "lastVersion": "0.1.2",
       "lastSource": "file:./pinned-packages/dsh-voice-router-0.1.2-kit-1.0.2.tgz",
       "reason": "官方语音输入已内置 DeepSeek 云端识别，Gemini / 阿里云语音路由不再需要。"
-    }
-  ],
-  "plugins": [
-    {
-      "name": "dsh-better-sidebar",
-      "version": "0.35.1",
-      "source": "file:./pinned-packages/dsh-better-sidebar-0.35.1.tgz",
-      "sha256": "05f7d18476b805facc821f70fffe71624c84e4566a0520be5839a63c16434ae6",
-      "updatePolicy": "manual-versioned-archive",
-      "repository": "https://github.com/omdsh-dev/DSH-better-sidebar"
     },
     {
       "name": "dsh-computer-use-win",
-      "version": "0.5.5",
-      "source": "file:./pinned-packages/dsh-computer-use-win-0.5.5-kit-1.0.2.tgz",
-      "sha256": "3f86116bcb5176d7384786faa01111939d71f6893dcb3c7b7c282e46f918d129",
-      "updatePolicy": "manual-versioned-archive"
-    },
-    {
-      "name": "dsh-context",
-      "version": "0.83.1",
-      "source": "file:./pinned-packages/dsh-context-0.83.1-kit-1.0.2.tgz",
-      "sha256": "edb0d873284b365f877622420e5d9169f5fe2bb19ff87115887eb490ad8b57f1",
-      "updatePolicy": "manual-versioned-archive"
-    },
-    {
-      "name": "dsh-deepseek-chat",
-      "version": "0.3.0",
-      "source": "file:./pinned-packages/dsh-deepseek-chat-0.3.0.tgz",
-      "sha256": "72973f96f3753bf3197c252f79801da3ceb82488638ef2f6fd8cb80752c3a74e",
-      "repository": "https://github.com/xingxingbk-git/dsh-deepseek-chat",
-      "updatePolicy": "manual-versioned-archive"
-    },
-    {
-      "name": "dsh-doublecheck",
-      "version": "0.9.38",
-      "source": "file:./pinned-packages/dsh-doublecheck-0.9.38.tgz",
-      "sha256": "396d619f299a930ff08cca3a79ad47add491c0279dc82db82c22e42b008806ac",
-      "updatePolicy": "manual-versioned-archive",
-      "repository": "https://github.com/PerryLink/dsh-doublecheck"
-    },
-    {
-      "name": "dsh-ego-browser",
-      "version": "0.17.2",
-      "source": "file:./pinned-packages/dsh-ego-browser-0.17.2.tgz",
-      "sha256": "3ee3250bd2c1de75896ed2dda39c2e0f5ea92eff6d0dacde33781e555e9628d5",
-      "updatePolicy": "manual-versioned-archive",
-      "repository": "https://github.com/omdsh-dev/dsh-ego-browser"
-    },
-    {
-      "name": "dsh-local-llm-controller",
-      "version": "2.1.3",
-      "source": "file:./pinned-packages/dsh-local-llm-controller-2.1.3.tgz",
-      "sha256": "5f3a0451d0df528cc3bcd8b9e18cdaea24a788de6fb60c4d8e125755881f20b8",
-      "updatePolicy": "manual-versioned-archive",
-      "repository": "https://github.com/Lbunc/dsh-local-llm-controller"
-    },
-    {
-      "name": "dsh-paste-spill",
-      "version": "0.5.0",
-      "source": "file:./pinned-packages/dsh-paste-spill-0.5.0.tgz",
-      "sha256": "505f06aba4f55ee6812804d080cef474b223b1b30d1a31b9228010ea226ce171",
-      "updatePolicy": "manual-versioned-archive",
-      "repository": "https://github.com/winditer/dsh-paste-spill"
-    },
-    {
-      "name": "dsh-suggest-ghost",
-      "version": "0.13.0-beta.0",
-      "source": "file:./pinned-packages/dsh-suggest-ghost-0.13.0-beta.0-dsh030-noglow.tgz",
-      "sha256": "68a3526f9dd1a53f0595a7a1f4409585c8c35b23ff7cf3f86a472860aca2a0a2",
-      "updatePolicy": "manual-versioned-archive",
-      "repository": "https://github.com/dsh-plugin-collection/dsh-suggest-ghost",
-      "sourceRepository": "https://github.com/SparklingAstronaut/dsh-suggest-ghost",
-      "sourceCommit": "e9f6e91fb09e506058191c26ca8ed27179e4d4cd",
-      "note": "Local fork adds DSH 0.3 compatibility and removes ghost text glow."
-    },
-    {
-      "name": "dsh-voice-notify",
-      "version": "1.0.0",
-      "source": "file:./pinned-packages/dsh-voice-notify-1.0.0-kit-1.0.2.tgz",
-      "sha256": "a8fde6d1799fbcf3366a15603a1c3443613eca597cef582e035e86e01f927f21",
-      "updatePolicy": "manual-versioned-archive"
-    },
-    {
-      "name": "dsh-whale-desktop-integration",
-      "version": "1.1.7",
-      "source": "file:./pinned-packages/dsh-whale-desktop-integration-1.1.7-kit-1.1.0.tgz",
-      "sha256": "04710081fa2c72f09359cca57ddce3605b4bc8a78dd9e061933102ed5fa17eb4",
-      "updatePolicy": "manual-versioned-archive",
-      "baseVersion": "1.1.6",
-      "patchSource": "docs/patches/whale-settings-icons.patch"
-    },
-    {
-      "name": "superpowers-dsh",
-      "version": "0.5.0",
-      "source": "file:./pinned-packages/superpowers-dsh-0.5.0-kit-1.0.2.tgz",
-      "sha256": "adbdb0445996be41da5041fa1b2e1000dbb705831aa565c2fd6893c2ca78bc18",
-      "updatePolicy": "manual-versioned-archive"
-    },
-    {
-      "name": "whale-girl",
-      "version": "0.2.3",
-      "source": "file:./pinned-packages/whale-girl-0.2.3-dsh030-auth.tgz",
-      "sha256": "652c6e2d791093a228580a3c4c35e58b54c4c2d6ed8c71f49ea06b86d2b95eb9",
-      "updatePolicy": "manual-versioned-archive",
-      "repository": "https://github.com/vlln/whale-girl",
-      "sourceRepository": "https://github.com/SparklingAstronaut/whale-girl",
-      "sourceCommit": "e27534871faf45a2d033c145b0ca01ea31ba190e",
-      "note": "Local fork makes pet HTTP routes anonymously reachable for DSH 0.3 desktop integration."
+      "lastVersion": "0.5.5",
+      "lastSource": "file:./pinned-packages/dsh-computer-use-win-0.5.5-kit-1.0.2.tgz",
+      "reason": "官方 DSH 已内置电脑操控，原第三方 Windows 插件退役。"
     }
   ],
-  "bundles": [
-    "@deepseek-ai/dsh-base",
-    "@deepseek-ai/dsh-web-app",
-    "@deepseek-ai/dsh-desktop-host",
-    "whale-girl",
-    "@deepseek-ai/dsh-experimental-voice-input-bundle",
-    "@deepseek-ai/dsh-experimental-auto-review",
-    "@deepseek-ai/dsh-experimental-inspector-profile",
-    "@deepseek-ai/dsh-experimental-plugin-market-bundle",
-    "@deepseek-ai/dsh-experimental-session-search",
-    "dsh-paste-spill",
-    "dsh-whale-desktop-integration",
-    "dsh-voice-notify",
-    "dsh-doublecheck",
-    "dsh-ego-browser",
-    "superpowers-dsh",
-    "dsh-computer-use-win",
-    "dsh-suggest-ghost",
-    "dsh-better-sidebar",
-    "dsh-context",
-    "dsh-local-llm-controller",
-    "dsh-deepseek-chat"
-  ],
+  "companion": {
+    "name": "whale-desktop",
+    "component": "pet",
+    "version": "1.0.0",
+    "sourceDigest": "bd72e219b87b0faca31e761274677d7836efe901fd41ff8a81b732d16fc753da",
+    "electron": {
+      "win32-x64": {
+        "version": "45.1.0",
+        "url": "https://github.com/electron/electron/releases/download/v45.1.0/electron-v45.1.0-win32-x64.zip",
+        "sha256": "55eaba17abff7b5bba6c3bbc85068967379024fe742fe9c7fdba9118922ccbe2"
+      },
+      "darwin-arm64": {
+        "version": "45.1.0",
+        "url": "https://github.com/electron/electron/releases/download/v45.1.0/electron-v45.1.0-darwin-arm64.zip",
+        "sha256": "002b71efcf90e247317d3da486f2d4e51860e9c2889d49f33e229ab2268b0f3b"
+      }
+    }
+  },
   "patchedFiles": [
-    "dsh-computer-use-win/mcp/client.js",
-    "dsh-voice-notify/index.js",
     "dsh-whale-desktop-integration/index.mjs",
     "dsh-whale-desktop-integration/client.js",
     "whale-girl/lib/index.mjs",
     "dsh-suggest-ghost/lib/generate.js",
     "dsh-suggest-ghost/lib/client.js",
-    "dsh-suggest-ghost/package.json"
-  ],
-  "companion": {
-    "version": "45.1.0",
-    "url": "https://github.com/electron/electron/releases/download/v45.1.0/electron-v45.1.0-win32-x64.zip",
-    "sha256": "55eaba17abff7b5bba6c3bbc85068967379024fe742fe9c7fdba9118922ccbe2"
-  }
+    "dsh-suggest-ghost/package.json",
+    "dsh-voice-notify/index.js",
+    "companions/whale-desktop/integration-entry.mjs",
+    "companions/whale-desktop/lib/render/window.mjs",
+    "companions/whale-desktop/render/renderer.js",
+    "companions/whale-desktop/render/index.html",
+    "companions/whale-desktop/render/preload.cjs"
+  ]
 }

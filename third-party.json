@@ -1,101 +1,706 @@
 [
   {
+    "name": "@aws/lambda-invoke-store",
+    "version": "0.3.0",
+    "path": "profiles/desktop/node_modules/@aws/lambda-invoke-store",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/awslabs/aws-lambda-invoke-store.git"
+    }
+  },
+  {
+    "name": "@aws-crypto/crc32",
+    "version": "5.2.0",
+    "path": "profiles/desktop/node_modules/@aws-crypto/crc32",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git@github.com:aws/aws-sdk-js-crypto-helpers.git"
+    }
+  },
+  {
+    "name": "@aws-crypto/sha256-browser",
+    "version": "5.2.0",
+    "path": "profiles/desktop/node_modules/@aws-crypto/sha256-browser",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git@github.com:aws/aws-sdk-js-crypto-helpers.git"
+    }
+  },
+  {
+    "name": "@aws-crypto/sha256-js",
+    "version": "5.2.0",
+    "path": "profiles/desktop/node_modules/@aws-crypto/sha256-js",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git@github.com:aws/aws-sdk-js-crypto-helpers.git"
+    }
+  },
+  {
+    "name": "@aws-crypto/supports-web-crypto",
+    "version": "5.2.0",
+    "path": "profiles/desktop/node_modules/@aws-crypto/supports-web-crypto",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git@github.com:aws/aws-sdk-js-crypto-helpers.git"
+    }
+  },
+  {
+    "name": "@aws-crypto/util",
+    "version": "5.2.0",
+    "path": "profiles/desktop/node_modules/@aws-crypto/util",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git@github.com:aws/aws-sdk-js-crypto-helpers.git"
+    }
+  },
+  {
+    "name": "@aws-sdk/client-cognito-identity",
+    "version": "3.1057.0",
+    "path": "profiles/desktop/node_modules/@aws-sdk/client-cognito-identity",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/aws/aws-sdk-js-v3.git",
+      "directory": "clients/client-cognito-identity"
+    }
+  },
+  {
+    "name": "@aws-sdk/core",
+    "version": "3.982.0",
+    "path": "profiles/desktop/node_modules/@aws-sdk/core",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/aws/aws-sdk-js-v3.git",
+      "directory": "packages-internal/core"
+    }
+  },
+  {
+    "name": "@aws-sdk/credential-provider-cognito-identity",
+    "version": "3.973.0",
+    "path": "profiles/desktop/node_modules/@aws-sdk/credential-provider-cognito-identity",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/aws/aws-sdk-js-v3.git",
+      "directory": "packages-internal/credential-provider-cognito-identity"
+    }
+  },
+  {
+    "name": "@aws-sdk/credential-provider-env",
+    "version": "3.972.89",
+    "path": "profiles/desktop/node_modules/@aws-sdk/credential-provider-env",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/aws/aws-sdk-js-v3.git",
+      "directory": "packages-internal/credential-provider-env"
+    }
+  },
+  {
+    "name": "@aws-sdk/credential-provider-http",
+    "version": "3.973.0",
+    "path": "profiles/desktop/node_modules/@aws-sdk/credential-provider-http",
+    "license": "Apache-2.0",
+    "licenseFiles": [],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/aws/aws-sdk-js-v3.git",
+      "directory": "packages-internal/credential-provider-http"
+    }
+  },
+  {
+    "name": "@aws-sdk/credential-provider-ini",
+    "version": "3.974.0",
+    "path": "profiles/desktop/node_modules/@aws-sdk/credential-provider-ini",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/aws/aws-sdk-js-v3.git",
+      "directory": "packages-internal/credential-provider-ini"
+    }
+  },
+  {
+    "name": "@aws-sdk/credential-provider-login",
+    "version": "3.973.0",
+    "path": "profiles/desktop/node_modules/@aws-sdk/credential-provider-login",
+    "license": "Apache-2.0",
+    "licenseFiles": [],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/aws/aws-sdk-js-v3.git",
+      "directory": "packages-internal/credential-provider-login"
+    }
+  },
+  {
+    "name": "@aws-sdk/credential-provider-node",
+    "version": "3.973.0",
+    "path": "profiles/desktop/node_modules/@aws-sdk/credential-provider-node",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/aws/aws-sdk-js-v3.git",
+      "directory": "packages-internal/credential-provider-node"
+    }
+  },
+  {
+    "name": "@aws-sdk/credential-provider-process",
+    "version": "3.972.89",
+    "path": "profiles/desktop/node_modules/@aws-sdk/credential-provider-process",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/aws/aws-sdk-js-v3.git",
+      "directory": "packages-internal/credential-provider-process"
+    }
+  },
+  {
+    "name": "@aws-sdk/credential-provider-sso",
+    "version": "3.974.0",
+    "path": "profiles/desktop/node_modules/@aws-sdk/credential-provider-sso",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/aws/aws-sdk-js-v3.git",
+      "directory": "packages-internal/credential-provider-sso"
+    }
+  },
+  {
+    "name": "@aws-sdk/credential-provider-web-identity",
+    "version": "3.973.0",
+    "path": "profiles/desktop/node_modules/@aws-sdk/credential-provider-web-identity",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/aws/aws-sdk-js-v3.git",
+      "directory": "packages-internal/credential-provider-web-identity"
+    }
+  },
+  {
+    "name": "@aws-sdk/credential-providers",
+    "version": "3.1057.0",
+    "path": "profiles/desktop/node_modules/@aws-sdk/credential-providers",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/aws/aws-sdk-js-v3.git",
+      "directory": "packages/credential-providers"
+    }
+  },
+  {
+    "name": "@aws-sdk/nested-clients",
+    "version": "3.998.8",
+    "path": "profiles/desktop/node_modules/@aws-sdk/nested-clients",
+    "license": "Apache-2.0",
+    "licenseFiles": [],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/aws/aws-sdk-js-v3.git",
+      "directory": "packages/nested-clients"
+    }
+  },
+  {
+    "name": "@aws-sdk/signature-v4-multi-region",
+    "version": "3.996.53",
+    "path": "profiles/desktop/node_modules/@aws-sdk/signature-v4-multi-region",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/aws/aws-sdk-js-v3.git",
+      "directory": "packages/signature-v4-multi-region"
+    }
+  },
+  {
+    "name": "@aws-sdk/token-providers",
+    "version": "3.1190.0",
+    "path": "profiles/desktop/node_modules/@aws-sdk/token-providers",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/aws/aws-sdk-js-v3.git",
+      "directory": "packages/token-providers"
+    }
+  },
+  {
+    "name": "@aws-sdk/types",
+    "version": "3.975.2",
+    "path": "profiles/desktop/node_modules/@aws-sdk/types",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/aws/aws-sdk-js-v3.git",
+      "directory": "packages-internal/types"
+    }
+  },
+  {
+    "name": "@aws-sdk/util-locate-window",
+    "version": "3.965.10",
+    "path": "profiles/desktop/node_modules/@aws-sdk/util-locate-window",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/aws/aws-sdk-js-v3.git",
+      "directory": "packages-internal/util-locate-window"
+    }
+  },
+  {
+    "name": "@aws-sdk/xml-builder",
+    "version": "3.972.45",
+    "path": "profiles/desktop/node_modules/@aws-sdk/xml-builder",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/aws/aws-sdk-js-v3.git",
+      "directory": "packages-internal/xml-builder"
+    }
+  },
+  {
     "name": "@deepseek-ai/cosmokit",
-    "version": "1.10.0",
+    "version": "1.10.1",
     "path": "profiles/desktop/node_modules/@deepseek-ai/cosmokit",
     "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
     "repository": {
       "type": "git",
       "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
       "directory": "vendor/cosmokit"
-    },
-    "licenseFiles": [
-      "LICENSE"
-    ]
+    }
   },
   {
     "name": "@deepseek-ai/schemastery",
-    "version": "3.20.0",
+    "version": "3.20.1",
     "path": "profiles/desktop/node_modules/@deepseek-ai/schemastery",
     "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
     "repository": {
       "type": "git",
       "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
       "directory": "vendor/schemastery"
-    },
+    }
+  },
+  {
+    "name": "@opencode/ai",
+    "version": "0.0.0-dev-1450",
+    "path": "profiles/desktop/node_modules/@opencode/ai",
+    "license": "MIT",
+    "licenseFiles": [],
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/anomalyco/opencode.git",
+      "directory": "packages/ai"
+    }
+  },
+  {
+    "name": "@opencode/schema",
+    "version": "0.0.0-dev-1450",
+    "path": "profiles/desktop/node_modules/@opencode/schema",
+    "license": "MIT",
+    "licenseFiles": [],
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/anomalyco/opencode.git",
+      "directory": "packages/schema"
+    }
+  },
+  {
+    "name": "@smithy/core",
+    "version": "3.43.1",
+    "path": "profiles/desktop/node_modules/@smithy/core",
+    "license": "Apache-2.0",
     "licenseFiles": [
       "LICENSE"
-    ]
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/smithy-lang/smithy-typescript.git",
+      "directory": "packages/core"
+    }
+  },
+  {
+    "name": "@smithy/credential-provider-imds",
+    "version": "4.6.0",
+    "path": "profiles/desktop/node_modules/@smithy/credential-provider-imds",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/smithy-lang/smithy-typescript.git",
+      "directory": "packages/credential-provider-imds"
+    }
+  },
+  {
+    "name": "@smithy/eventstream-codec",
+    "version": "4.2.14",
+    "path": "profiles/desktop/node_modules/@smithy/eventstream-codec",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/smithy-lang/smithy-typescript.git",
+      "directory": "packages/eventstream-codec"
+    }
+  },
+  {
+    "name": "@smithy/fetch-http-handler",
+    "version": "5.8.1",
+    "path": "profiles/desktop/node_modules/@smithy/fetch-http-handler",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/smithy-lang/smithy-typescript.git",
+      "directory": "packages/fetch-http-handler"
+    }
+  },
+  {
+    "name": "@smithy/is-array-buffer",
+    "version": "2.2.0",
+    "path": "profiles/desktop/node_modules/@smithy/is-array-buffer",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/awslabs/smithy-typescript.git",
+      "directory": "packages/is-array-buffer"
+    }
+  },
+  {
+    "name": "@smithy/node-http-handler",
+    "version": "4.14.2",
+    "path": "profiles/desktop/node_modules/@smithy/node-http-handler",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/smithy-lang/smithy-typescript.git",
+      "directory": "packages/node-http-handler"
+    }
+  },
+  {
+    "name": "@smithy/signature-v4",
+    "version": "5.7.6",
+    "path": "profiles/desktop/node_modules/@smithy/signature-v4",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/smithy-lang/smithy-typescript.git",
+      "directory": "packages/signature-v4"
+    }
+  },
+  {
+    "name": "@smithy/types",
+    "version": "4.21.0",
+    "path": "profiles/desktop/node_modules/@smithy/types",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/smithy-lang/smithy-typescript.git",
+      "directory": "packages/types"
+    }
+  },
+  {
+    "name": "@smithy/util-buffer-from",
+    "version": "4.5.2",
+    "path": "profiles/desktop/node_modules/@smithy/util-buffer-from",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/smithy-lang/smithy-typescript.git",
+      "directory": "packages/util-buffer-from"
+    }
+  },
+  {
+    "name": "@smithy/util-hex-encoding",
+    "version": "4.5.2",
+    "path": "profiles/desktop/node_modules/@smithy/util-hex-encoding",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/smithy-lang/smithy-typescript.git",
+      "directory": "packages/util-hex-encoding"
+    }
+  },
+  {
+    "name": "@smithy/util-utf8",
+    "version": "2.3.0",
+    "path": "profiles/desktop/node_modules/@smithy/util-utf8",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/awslabs/smithy-typescript.git",
+      "directory": "packages/util-utf8"
+    }
   },
   {
     "name": "@standard-schema/spec",
     "version": "1.1.0",
     "path": "profiles/desktop/node_modules/@standard-schema/spec",
     "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
     "repository": {
       "type": "git",
       "url": "https://github.com/standard-schema/standard-schema"
-    },
+    }
+  },
+  {
+    "name": "@tt-a1i/archify-dsh",
+    "version": "1.2.0",
+    "path": "profiles/desktop/node_modules/@tt-a1i/archify-dsh",
+    "license": "MIT",
     "licenseFiles": [
       "LICENSE"
-    ]
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/tt-a1i/archify.git",
+      "directory": "integrations/deepseek-harness"
+    }
+  },
+  {
+    "name": "agent-base",
+    "version": "7.1.4",
+    "path": "profiles/desktop/node_modules/agent-base",
+    "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/TooTallNate/proxy-agents.git",
+      "directory": "packages/agent-base"
+    }
+  },
+  {
+    "name": "aws4fetch",
+    "version": "1.0.20",
+    "path": "profiles/desktop/node_modules/aws4fetch",
+    "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/mhart/aws4fetch.git"
+    }
+  },
+  {
+    "name": "base64-js",
+    "version": "1.5.1",
+    "path": "profiles/desktop/node_modules/base64-js",
+    "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git://github.com/beatgammit/base64-js.git"
+    }
+  },
+  {
+    "name": "bignumber.js",
+    "version": "9.3.1",
+    "path": "profiles/desktop/node_modules/bignumber.js",
+    "license": "MIT",
+    "licenseFiles": [
+      "LICENCE.md"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/MikeMcl/bignumber.js.git"
+    }
+  },
+  {
+    "name": "bowser",
+    "version": "2.15.1",
+    "path": "profiles/desktop/node_modules/bowser",
+    "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/bowser-js/bowser.git"
+    }
+  },
+  {
+    "name": "buffer-equal-constant-time",
+    "version": "1.0.1",
+    "path": "profiles/desktop/node_modules/buffer-equal-constant-time",
+    "license": "BSD-3-Clause",
+    "licenseFiles": [
+      "LICENSE.txt"
+    ],
+    "repository": "git@github.com:goinstant/buffer-equal-constant-time.git"
   },
   {
     "name": "cosmokit",
     "version": "1.8.1",
     "path": "profiles/desktop/node_modules/cosmokit",
     "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
     "repository": {
       "type": "git",
       "url": "git+https://github.com/shigma/cosmokit.git"
-    },
+    }
+  },
+  {
+    "name": "data-uri-to-buffer",
+    "version": "4.0.1",
+    "path": "profiles/desktop/node_modules/data-uri-to-buffer",
+    "license": "MIT",
+    "licenseFiles": [],
+    "repository": {
+      "type": "git",
+      "url": "git://github.com/TooTallNate/node-data-uri-to-buffer.git"
+    }
+  },
+  {
+    "name": "debug",
+    "version": "4.4.3",
+    "path": "profiles/desktop/node_modules/debug",
+    "license": "MIT",
     "licenseFiles": [
       "LICENSE"
-    ]
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git://github.com/debug-js/debug.git"
+    }
   },
   {
     "name": "dsh-better-sidebar",
     "version": "0.35.1",
     "path": "profiles/desktop/node_modules/dsh-better-sidebar",
     "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
     "repository": {
       "type": "git",
       "url": "https://github.com/omdsh-dev/DSH-better-sidebar"
-    },
-    "licenseFiles": [
-      "LICENSE"
-    ]
-  },
-  {
-    "name": "dsh-computer-use-win",
-    "version": "0.5.5",
-    "path": "profiles/desktop/node_modules/dsh-computer-use-win",
-    "license": "MIT",
-    "repository": {
-      "type": "git",
-      "url": "git+https://github.com/Yu-tao-Li/dsh-computer-use-win.git"
-    },
-    "licenseFiles": [
-      "LICENSE"
-    ]
+    }
   },
   {
     "name": "dsh-context",
     "version": "0.83.1",
     "path": "profiles/desktop/node_modules/dsh-context",
     "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
     "repository": {
       "type": "git",
       "url": "git+https://github.com/bowenliang123/dsh-context.git"
-    },
-    "licenseFiles": [
-      "LICENSE"
-    ]
+    }
   },
   {
     "name": "dsh-deepseek-chat",
     "version": "0.3.0",
     "path": "profiles/desktop/node_modules/dsh-deepseek-chat",
+    "license": "UNKNOWN",
+    "licenseFiles": [],
     "repository": {
       "type": "git",
       "url": "git+https://github.com/xingxingbk-git/dsh-deepseek-chat.git"
@@ -106,65 +711,105 @@
     "version": "0.9.38",
     "path": "profiles/desktop/node_modules/dsh-doublecheck",
     "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
     "repository": {
       "type": "git",
       "url": "git+https://github.com/PerryLink/dsh-doublecheck.git"
-    },
+    }
+  },
+  {
+    "name": "dsh-egm",
+    "version": "0.3.2-dsh030.2",
+    "path": "profiles/desktop/node_modules/dsh-egm",
+    "license": "Apache-2.0",
     "licenseFiles": [
-      "LICENSE"
-    ]
+      "LICENSE",
+      "NOTICE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/dryw/dsh-egm.git"
+    }
   },
   {
     "name": "dsh-ego-browser",
     "version": "0.17.2",
     "path": "profiles/desktop/node_modules/dsh-ego-browser",
     "license": "GPL-3.0-only",
+    "licenseFiles": [
+      "LICENSE"
+    ],
     "repository": {
       "type": "git",
       "url": "git+https://github.com/omdsh-dev/dsh-ego-browser.git"
-    },
-    "licenseFiles": [
-      "LICENSE"
-    ]
+    }
   },
   {
     "name": "dsh-local-llm-controller",
     "version": "2.1.3",
     "path": "profiles/desktop/node_modules/dsh-local-llm-controller",
     "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
     "repository": {
       "type": "git",
       "url": "git+https://github.com/Lbunc/dsh-local-llm-controller.git"
-    },
+    }
+  },
+  {
+    "name": "dsh-opencode-go",
+    "version": "0.7.0",
+    "path": "profiles/desktop/node_modules/dsh-opencode-go",
+    "license": "MIT",
     "licenseFiles": [
       "LICENSE"
-    ]
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/Duskriver/dsh-opencode-go.git"
+    }
   },
   {
     "name": "dsh-paste-spill",
     "version": "0.5.0",
     "path": "profiles/desktop/node_modules/dsh-paste-spill",
     "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
     "repository": {
       "type": "git",
       "url": "git+https://github.com/winditer/dsh-paste-spill.git"
-    },
+    }
+  },
+  {
+    "name": "dsh-quota-dashboard",
+    "version": "0.2.5",
+    "path": "profiles/desktop/node_modules/dsh-quota-dashboard",
+    "license": "MIT",
     "licenseFiles": [
       "LICENSE"
-    ]
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/bricika/dsh-quota-dashboard.git"
+    }
   },
   {
     "name": "dsh-suggest-ghost",
     "version": "0.13.0-beta.0",
     "path": "profiles/desktop/node_modules/dsh-suggest-ghost",
     "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
     "repository": {
       "type": "git",
       "url": "git+https://github.com/dsh-plugin-collection/dsh-suggest-ghost.git"
-    },
-    "licenseFiles": [
-      "LICENSE"
-    ]
+    }
   },
   {
     "name": "dsh-voice-notify",
@@ -185,10 +830,232 @@
     ]
   },
   {
+    "name": "ecdsa-sig-formatter",
+    "version": "1.0.11",
+    "path": "profiles/desktop/node_modules/ecdsa-sig-formatter",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git+ssh://git@github.com/Brightspace/node-ecdsa-sig-formatter.git"
+    }
+  },
+  {
+    "name": "effect",
+    "version": "4.1.0",
+    "path": "profiles/desktop/node_modules/effect",
+    "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/Effect-TS/effect.git",
+      "directory": "packages/effect"
+    }
+  },
+  {
+    "name": "extend",
+    "version": "3.0.2",
+    "path": "profiles/desktop/node_modules/extend",
+    "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/justmoon/node-extend.git"
+    }
+  },
+  {
+    "name": "fetch-blob",
+    "version": "3.2.0",
+    "path": "profiles/desktop/node_modules/fetch-blob",
+    "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": "https://github.com/node-fetch/fetch-blob.git"
+  },
+  {
+    "name": "formdata-polyfill",
+    "version": "4.0.10",
+    "path": "profiles/desktop/node_modules/formdata-polyfill",
+    "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git+https://jimmywarting@github.com/jimmywarting/FormData.git"
+    }
+  },
+  {
+    "name": "gaxios",
+    "version": "7.3.1",
+    "path": "profiles/desktop/node_modules/gaxios",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "directory": "core/packages/gaxios",
+      "url": "https://github.com/googleapis/google-cloud-node.git"
+    }
+  },
+  {
+    "name": "gcp-metadata",
+    "version": "8.1.2",
+    "path": "profiles/desktop/node_modules/gcp-metadata",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "directory": "packages/gcp-metadata",
+      "url": "https://github.com/googleapis/google-cloud-node-core.git"
+    }
+  },
+  {
+    "name": "google-auth-library",
+    "version": "10.9.1",
+    "path": "profiles/desktop/node_modules/google-auth-library",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "directory": "core/packages/google-auth-library-nodejs",
+      "url": "https://github.com/googleapis/google-cloud-node.git"
+    }
+  },
+  {
+    "name": "google-logging-utils",
+    "version": "1.1.3",
+    "path": "profiles/desktop/node_modules/google-logging-utils",
+    "license": "Apache-2.0",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "directory": "dev-packages/logging-utils",
+      "url": "https://github.com/googleapis/google-cloud-node-core.git"
+    }
+  },
+  {
+    "name": "https-proxy-agent",
+    "version": "7.0.6",
+    "path": "profiles/desktop/node_modules/https-proxy-agent",
+    "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/TooTallNate/proxy-agents.git",
+      "directory": "packages/https-proxy-agent"
+    }
+  },
+  {
+    "name": "json-bigint",
+    "version": "1.0.0",
+    "path": "profiles/desktop/node_modules/json-bigint",
+    "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git@github.com:sidorares/json-bigint.git"
+    }
+  },
+  {
+    "name": "jwa",
+    "version": "2.0.1",
+    "path": "profiles/desktop/node_modules/jwa",
+    "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git://github.com/brianloveswords/node-jwa.git"
+    }
+  },
+  {
+    "name": "jws",
+    "version": "4.0.1",
+    "path": "profiles/desktop/node_modules/jws",
+    "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git://github.com/brianloveswords/node-jws.git"
+    }
+  },
+  {
+    "name": "ms",
+    "version": "2.1.3",
+    "path": "profiles/desktop/node_modules/ms",
+    "license": "MIT",
+    "licenseFiles": [
+      "license.md"
+    ],
+    "repository": "vercel/ms"
+  },
+  {
+    "name": "node-domexception",
+    "version": "1.0.0",
+    "path": "profiles/desktop/node_modules/node-domexception",
+    "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/jimmywarting/node-domexception.git"
+    }
+  },
+  {
+    "name": "node-fetch",
+    "version": "3.3.2",
+    "path": "profiles/desktop/node_modules/node-fetch",
+    "license": "MIT",
+    "licenseFiles": [
+      "LICENSE.md"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/node-fetch/node-fetch.git"
+    }
+  },
+  {
+    "name": "safe-buffer",
+    "version": "5.2.1",
+    "path": "profiles/desktop/node_modules/safe-buffer",
+    "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git://github.com/feross/safe-buffer.git"
+    }
+  },
+  {
     "name": "schemastery",
     "version": "3.18.0",
     "path": "profiles/desktop/node_modules/schemastery",
     "license": "MIT",
+    "licenseFiles": [],
     "repository": {
       "type": "git",
       "url": "git+https://github.com/shigma/schemastery.git",
@@ -200,52 +1067,92 @@
     "version": "0.5.0",
     "path": "profiles/desktop/node_modules/superpowers-dsh",
     "license": "MIT",
-    "repository": {
-      "type": "git",
-      "url": "git+https://github.com/LayneChai/superpowers-dsh.git"
-    },
     "licenseFiles": [
       "LICENSE-upstream",
       "NOTICE-env-kit.txt"
-    ]
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/LayneChai/superpowers-dsh.git"
+    }
+  },
+  {
+    "name": "tslib",
+    "version": "2.9.1",
+    "path": "profiles/desktop/node_modules/tslib",
+    "license": "0BSD",
+    "licenseFiles": [
+      "CopyrightNotice.txt",
+      "LICENSE.txt"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "https://github.com/Microsoft/tslib.git"
+    }
+  },
+  {
+    "name": "undici",
+    "version": "7.30.5",
+    "path": "profiles/desktop/node_modules/undici",
+    "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/nodejs/undici.git"
+    }
+  },
+  {
+    "name": "web-streams-polyfill",
+    "version": "3.3.3",
+    "path": "profiles/desktop/node_modules/web-streams-polyfill",
+    "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
+    "repository": {
+      "type": "git",
+      "url": "git+https://github.com/MattiasBuelens/web-streams-polyfill.git"
+    }
   },
   {
     "name": "whale-girl",
     "version": "0.2.3",
     "path": "profiles/desktop/node_modules/whale-girl",
     "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
     "repository": {
       "type": "git",
       "url": "git+https://github.com/vlln/whale-girl.git"
-    },
-    "licenseFiles": [
-      "LICENSE"
-    ]
+    }
   },
   {
     "name": "ws",
     "version": "8.23.2",
     "path": "profiles/desktop/node_modules/ws",
     "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
     "repository": {
       "type": "git",
       "url": "git+https://github.com/websockets/ws.git"
-    },
-    "licenseFiles": [
-      "LICENSE"
-    ]
+    }
   },
   {
     "name": "zod",
     "version": "4.6.6",
     "path": "profiles/desktop/node_modules/zod",
     "license": "MIT",
+    "licenseFiles": [
+      "LICENSE"
+    ],
     "repository": {
       "type": "git",
       "url": "git+https://github.com/colinhacks/zod.git"
-    },
-    "licenseFiles": [
-      "LICENSE"
-    ]
+    }
   }
 ]

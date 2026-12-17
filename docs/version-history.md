@@ -1,9 +1,10 @@
 # 版本记录
 
-当前使用版本为 **1.4.0**：适配官方 DSH 0.3.0-rc.2，插件直接装进官方 DSH，只有一个入口。下面列的是版本演进，不是当前待解决清单。
+当前使用版本为 **2.0.0**：适配官方 DSH 0.3.0-rc.2，插件直接装进官方 DSH，只有一个入口。下面列的是版本演进，不是当前待解决清单。
 
 | 版本 | 主要变化 |
 | --- | --- |
+| 2.0.0 | 以 Mac 参考清单重构：共享跨平台 payload；core 默认 11 插件；opencode/pet/win-voice-notify/win-local-llm 独立可选组件；退役 dsh-computer-use-win；新增组件 Uninstall 与完整快照/回滚；移除私有 anchored preset（不进公开 kit）。 |
 | 1.4.0 | 官方语音输入已内置 DeepSeek 云端识别，移除不再需要的 dsh-gemini-voice 0.3.7 与 dsh-voice-router 0.1.2（随包插件 13 个、生产包 20 个、负载 3052 个文件）；安装脚本会为旧版套件自动移除两个退役语音插件、旧固定包、锁定项与旧 speech-to-text 选择，并恢复官方默认「自动」。 |
 | 1.3.0 | 新增 dsh-ego-browser 0.17.2（浏览器自动化，GPL-3.0-only）；默认启用官方 Custom plugin indexes 并预置 Awesome DSH Plugin 社区索引源，默认启用官方 Session search；补齐 schemastery 3.18.0、cosmokit 1.8.1 传递依赖（生产包 22 个）。 |
 | 1.2.0 | 适配官方 DSH 0.3.0-rc.2：插件升级到 better-sidebar 0.35.1、deepseek-chat 0.3.0、doublecheck 0.9.38、paste-spill 0.5.0、local-llm-controller 2.1.3、suggest-ghost 0.13.0-beta.0（含 DSH 0.3 兼容与无发光修复）、whale-girl 0.2.3（含路由匿名兼容修复）；生产依赖精简为 19 个包。 |

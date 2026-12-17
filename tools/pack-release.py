@@ -15,7 +15,7 @@ if args.electron_archive:
  if hashlib.sha256(args.electron_archive.read_bytes()).hexdigest()!=manifest['companion']['sha256']:
   raise SystemExit('Electron archive checksum mismatch; no release produced.')
 allowed={'README.md','LICENSE','manifest.json','payload-files.json','third-party.json','THIRD_PARTY_NOTICES.md',
-         'CHECKSUMS.sha256','.gitignore','Install.cmd','.github','scripts','tests','tools','docs','vendor'}
+         'CHECKSUMS.sha256','.gitignore','Install.cmd','Install.command','.github','scripts','tests','tools','docs','vendor'}
 unexpected={p.name for p in root.iterdir()}-allowed-{'.git'}
 if unexpected:raise SystemExit('Review unexpected root entries before packaging: '+repr(sorted(unexpected)))
 files=[p for p in sorted(root.rglob('*')) if p.is_file() and '.git' not in p.relative_to(root).parts]
@@ -23,7 +23,8 @@ for p in files:
  if p.is_symlink():raise SystemExit('No linked release files: '+str(p))
  if set(p.relative_to(root).parts)&{'__pycache__','sessions','storages','.credentials','electron-user-data'}:raise SystemExit('Private/runtime directory in release')
 checks=[hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.relative_to(root).as_posix() for p in files if p.name!='CHECKSUMS.sha256']
-(root/'CHECKSUMS.sha256').write_text('\n'.join(checks)+'\n',encoding='utf-8',newline='\n')
+with open(root/'CHECKSUMS.sha256','w',encoding='utf-8',newline='\n') as f:
+ f.write('\n'.join(checks)+'\n')
 files=[p for p in sorted(root.rglob('*')) if p.is_file() and '.git' not in p.relative_to(root).parts]
 with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED,compresslevel=2) as archive:
  for p in files:archive.write(p,'dsh-env-kit/'+p.relative_to(root).as_posix())
@@ -50,4 +51,5 @@ if args.electron_archive:
  release_files.append(offline)
  print(json.dumps({'offlineArchive':offline.name,'bytes':offline.stat().st_size}))
 sumfile=target.with_name('dsh-env-kit-'+manifest['version']+'-SHA256SUMS.txt')
-sumfile.write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name+'\n' for p in release_files),encoding='utf-8',newline='\n')
+with open(sumfile,'w',encoding='utf-8',newline='\n') as f:
+ f.write(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name+'\n' for p in release_files))

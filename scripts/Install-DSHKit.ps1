@@ -1,93 +1,168 @@
-﻿param(
-    [string]$DshExe,
-    [string]$DshHome,
-    [string]$ElectronArchive,
-    [switch]$SkipDesktopPet,
-    [switch]$Force
+param(
+    [string]$DshExe,[string]$DshHome,[string]$ElectronArchive,[string[]]$Components,
+    [switch]$WithOpenCode,[switch]$WithPet,[switch]$WithVoiceNotify,[switch]$WithLocalLlm,[switch]$WithWindowsExtras,[switch]$SkipDesktopPet,
+    [switch]$Force,[string]$TestFailpoint
 )
 . "$PSScriptRoot\Common.ps1"
-trap { Write-Host ''; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1 }
+trap { Write-Host ''; Write-Host $_.Exception.Message -ForegroundColor Red; Write-Host $_.ScriptStackTrace; exit 1 }
 $manifest = Read-Json (Join-Path $KitRoot 'manifest.json')
-try { $DshExe = Resolve-DshExe $DshExe } catch {
-    if ($DshExe -or [Console]::IsInputRedirected) { throw }
-    Write-Output $_.Exception.Message
-    $DshExe = Resolve-DshExe ((Read-Host '请把 DeepSeek Harness.exe 拖进这个窗口，然后按回车').Trim().Trim('"'))
-}
+$platform = Get-KitPlatform
+$DshExe = Resolve-DshExe $DshExe
 Assert-Host $DshExe $manifest
-$DshHome = Resolve-DshHome $DshHome
-Assert-NoLinks $DshHome
-if ($DshHome.Length -gt 100) { throw "DSH 数据目录路径太长，Windows 可能放不下插件文件：$DshHome" }
-if (-not $Force) { Assert-NotRunning $DshExe }
+$DshHome = Assert-KitHomeSafe (Resolve-DshHome $DshHome)
+if (-not $Force) { Assert-KitNotRunning $DshHome } else { Write-Warning '-Force 已跳过运行进程检查；仅应作用于隔离测试/明确危险覆盖。' }
+$requested = @(Get-SelectedComponents $platform $Components $manifest -WithOpenCode:$WithOpenCode -WithPet:$WithPet -WithVoiceNotify:$WithVoiceNotify -WithLocalLlm:$WithLocalLlm -WithWindowsExtras:$WithWindowsExtras -SkipDesktopPet:$SkipDesktopPet)
 $archive = Join-Path $KitRoot $manifest.payload.file
 Assert-Hash $archive $manifest.payload.sha256
-Write-Output "官方 DSH：$DshExe"
-Write-Output "插件将装进官方数据目录：$DshHome"
-
-$profileDir = Join-Path $DshHome 'profiles\desktop'
-$marker = Join-Path $DshHome '.env-kit.json'
-if (Test-Path -LiteralPath $marker) {
-    $previous = Read-Json $marker
-    if ((Test-Member $previous 'payloadSha256') -and $previous.payloadSha256 -eq $manifest.payload.sha256) {
-        try {
-            Test-Installed $DshHome $manifest
-            Write-Output '这一版插件已经装好，无需重复安装。直接从 DeepSeek Harness 官方图标打开即可。'
-            exit 0
-        } catch { Write-Output '检测到上次安装不完整，重新安装……' }
-    }
-}
-
-$null = New-Item -ItemType Directory -Path $DshHome -Force
-$stage = Join-Path $DshHome ('.kit-stage-' + [guid]::NewGuid().ToString('N').Substring(0,8))
-$backup = Join-Path $DshHome ('env-kit-backups\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
-$hadProfile = Test-Path -LiteralPath $profileDir
-$changed = $false
-try {
-    Write-Output '[1/4] 解压插件包（约一两分钟）……'
-    Expand-SafeZip $archive $stage
-    if (-not $SkipDesktopPet) {
-        $bundled = Join-Path (Split-Path $KitRoot -Parent) ('electron-v' + $manifest.companion.version + '-win32-x64.zip')
-        if (-not $ElectronArchive -and (Test-Path -LiteralPath $bundled)) { $ElectronArchive = $bundled }
-        if (-not $ElectronArchive) {
-            Write-Output '      下载桌宠运行组件……'
-            $ElectronArchive = $stage + '-electron.zip'
-            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-            Invoke-WebRequest -UseBasicParsing -Uri $manifest.companion.url -OutFile $ElectronArchive
+$needsPet = $requested -contains 'pet'
+$electronPath = $null
+if ($needsPet) {
+    $einfo = $manifest.companion.electron.$platform
+    if (-not $ElectronArchive) {
+        $cache = Join-Path ([IO.Path]::GetTempPath()) ('electron-v' + $einfo.version + '-' + $platform + '.zip')
+        if (-not (Test-Path -LiteralPath $cache -PathType Leaf) -or (Get-FileHash -LiteralPath $cache -Algorithm SHA256).Hash.ToLowerInvariant() -ne $einfo.sha256) {
+            $cache = Join-Path ([IO.Path]::GetTempPath()) ('dsh-kit-electron-' + [guid]::NewGuid().ToString('N') + '.zip')
+            Write-Output '下载桌宠 Electron 运行组件……'
+            $old = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'
+            try { Invoke-WebRequest -UseBasicParsing -Uri $einfo.url -OutFile $cache } finally { $ProgressPreference = $old }
         }
-        $ElectronArchive = (Resolve-Path -LiteralPath $ElectronArchive).ProviderPath
-        Assert-Hash $ElectronArchive $manifest.companion.sha256
-        $electronTarget = Join-Path $stage 'companions\whale-desktop\node_modules\electron\dist'
-        $null = New-Item -ItemType Directory -Path (Split-Path $electronTarget -Parent) -Force
-        Expand-SafeZip $ElectronArchive $electronTarget
+        $electronPath = $cache
+    } else { $electronPath = Full-Path $ElectronArchive }
+    Assert-Hash $electronPath $einfo.sha256
+}
+if ($DshHome.Length -gt 100 -and -not $script:KitIsMacOS) { throw 'DSH 数据目录路径太长。' }
+$null = New-Item -ItemType Directory -Path $DshHome -Force
+$lockPath = Join-Path $DshHome '.env-kit.lock'
+try { $lockStream = [IO.File]::Open($lockPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None) } catch { throw '另一个套件事务正在运行（.env-kit.lock 已存在）。' }
+$profileDir = Get-ProfileRel $DshHome; $packagePath = Join-Path $profileDir 'package.json'; $markerPath = Join-Path $DshHome '.env-kit.json'
+$stage = Join-Path $DshHome ('.kit-stage-' + [guid]::NewGuid().ToString('N').Substring(0,8)); $backup = $null; $oldMarkerBytes = $null; $oldMarkerText = $null; $changed = $false
+try {
+    $oldMarker = $null; $oldMarkerText = $null
+    if (Test-Path -LiteralPath $markerPath -PathType Leaf) { $oldMarker = Read-Json $markerPath; $oldMarkerText = [IO.File]::ReadAllText($markerPath) }
+    if ($oldMarker -and $oldMarker.version -eq $manifest.version -and $oldMarker.payloadSha256 -eq $manifest.payload.sha256 -and $oldMarker.platform -eq $platform) {
+        $missing = @($requested | Where-Object { @($oldMarker.components) -notcontains $_ })
+        if (-not $missing.Count) { $null=Test-KitInstalled $DshHome $manifest @($oldMarker.components); Write-Output '所选组件已安装且校验通过，无需重复安装。'; exit 0 }
     }
-    Write-Output '[2/4] 备份现有环境……'
-    $null = New-Item -ItemType Directory -Path $backup -Force
-    if ($hadProfile) { Copy-Tree $profileDir (Join-Path $backup 'profiles-desktop') }
+    $legacyOfficial = ($oldMarker -and $oldMarker.version -ne $manifest.version -and $oldMarker.layout -eq 'official-home')
+    $legacyMac = (-not $oldMarker) -and (Test-Path -LiteralPath (Join-Path $DshHome '.env-kit-mac.json') -PathType Leaf)
+    $legacy = [bool]($legacyOfficial -or $legacyMac)
+    $existing = $null; if (Test-Path -LiteralPath $packagePath -PathType Leaf) { $existing = Read-Json $packagePath }
+    $already = @('core'); $legacyOwned = @()
+    if ($oldMarker -and $oldMarker.version -eq $manifest.version) { $already = @($oldMarker.components) }
+    elseif ($legacy -and $existing) {
+        if ($legacyMac) { if ($existing.dshEnvKit -and $existing.dshEnvKit.plugins) { $legacyOwned = @($existing.dshEnvKit.plugins) } }
+        else { $legacyOwned = @('dsh-better-sidebar','dsh-context','dsh-deepseek-chat','dsh-doublecheck','dsh-ego-browser','dsh-paste-spill','dsh-suggest-ghost','superpowers-dsh','dsh-voice-notify','dsh-local-llm-controller','dsh-whale-desktop-integration','whale-girl') }
+        foreach ($c in @($manifest.components | Where-Object { $_.id -ne 'core' })) {
+            $all = $true; foreach ($cn in @($c.modules)) { $all=$false }
+            foreach ($p in @($manifest.plugins | Where-Object { $_.component -eq $c.id })) { if (-not (Test-Member $existing.dependencies $p.name) -or -not (Test-Path -LiteralPath (Join-Path (Join-Path (Join-Path $profileDir 'node_modules') $p.name) 'package.json') -PathType Leaf)) { $all=$false } }
+            if ($c.id -eq 'pet') { $desktop = ($oldMarker -and (Test-Member $oldMarker 'desktopPet') -and $oldMarker.desktopPet) -or ($legacyMac -and (Read-Json (Join-Path $DshHome '.env-kit-mac.json')).desktopPet); if (-not $desktop -or -not (Test-Path -LiteralPath (Join-Path $DshHome 'companions/whale-desktop'))) { $all=$false } }
+            if ($all) { $already += $c.id }
+        }
+    }
+    $final = @($manifest.components | Where-Object { ($already -contains $_.id) -or ($requested -contains $_.id) } | ForEach-Object { $_.id })
+    $final = @(Get-SelectedComponents $platform $final $manifest)
+    $backup = New-KitSnapshot $DshHome
     $changed = $true
-    Write-Output '[3/4] 安装插件……'
-    $result = @(Install-KitProfile $stage $profileDir $manifest)[-1]
-    $null = Install-KitHomeFiles $stage $DshHome
-    Write-Json $marker @{
-        version=$manifest.version; payloadSha256=$manifest.payload.sha256; layout='official-home'; dshExe=$DshExe
-        installedUtc=[DateTime]::UtcNow.ToString('o'); desktopPet=(-not $SkipDesktopPet); backup=$backup; hadProfile=$hadProfile
+    if (-not $existing) { $existing = [pscustomobject]@{name='dsh-profile-desktop';private=$true;dependencies=[pscustomobject]@{};dsh=[pscustomobject]@{profile=[pscustomobject]@{bundles=@()}};dshEnvKit=$null} }
+    if (-not (Test-Member $existing 'dependencies')) { Set-Member $existing 'dependencies' (New-Object PSObject) }
+    if (-not (Test-Member $existing.dsh 'profile')) { Set-Member $existing.dsh 'profile' (New-Object PSObject) }
+    $null = Remove-RetiredKitPlugins $profileDir $manifest
+    if (-not (Test-Path -LiteralPath $profileDir)) { $null = New-Item -ItemType Directory -Path $profileDir -Force }
+    if (-not (Test-Path -LiteralPath $packagePath)) { Write-Json $packagePath $existing }
+    $existing = Read-Json $packagePath
+    $finalPlugins = @(Get-ComponentPlugins $manifest $final); $finalNames = @($finalPlugins | ForEach-Object { $_.name }); $finalModules = @(Get-ComponentModules $manifest $final)
+    $oldMod = @{}; if ($oldMarker -and (Test-Member $oldMarker 'moduleProvenance')) { foreach ($prop in $oldMarker.moduleProvenance.PSObject.Properties) { $oldMod[$prop.Name]=$prop.Value } }
+    $oldPlug = @{}; if ($oldMarker -and (Test-Member $oldMarker 'pluginProvenance')) { foreach ($prop in $oldMarker.pluginProvenance.PSObject.Properties) { $oldPlug[$prop.Name]=$prop.Value } }
+    $oldDeps = @{}; if ($existing.dependencies) { foreach ($prop in $existing.dependencies.PSObject.Properties) { $oldDeps[$prop.Name]=$prop.Value } }
+    $oldBundles = @($existing.dsh.profile.bundles)
+    $pluginProv = [ordered]@{}
+    foreach ($p in $finalPlugins) {
+        if ($oldPlug.ContainsKey($p.name)) { $pluginProv[$p.name]=$oldPlug[$p.name]; continue }
+        $depExisted=$oldDeps.ContainsKey($p.name); $dir=Join-Path (Join-Path (Join-Path $profileDir 'node_modules') $p.name) ''; $dirExisted=(Test-Path -LiteralPath $dir); $bundleExisted=$oldBundles -contains $p.name; $kitPinRel=$p.source -replace '^file:\./',''; $pinExisted=Test-Path -LiteralPath (Join-Rel $profileDir $kitPinRel)
+        if (-not ($depExisted -or $dirExisted -or $bundleExisted -or $pinExisted)) { $pluginProv[$p.name]=[ordered]@{state='kit-created'} }
+        elseif ($legacyOwned -contains $p.name) { $pluginProv[$p.name]=[ordered]@{state='legacy-kit';originalSpec=$(if($depExisted){$oldDeps[$p.name]}else{$null});originalBundleExisted=$bundleExisted;originalDirExisted=$dirExisted;kitPinRel=$kitPinRel} }
+        else { $pluginProv[$p.name]=[ordered]@{state='preexisting';originalBackup=$backup;originalSpec=$(if($depExisted){$oldDeps[$p.name]}else{$null});originalBundleExisted=$bundleExisted;originalDirExisted=$dirExisted;kitPinRel=$kitPinRel;originalKitPinExisted=$pinExisted} }
     }
-    Write-Output '[4/4] 检查安装结果……'
-    Test-Installed $DshHome $manifest
+    $modProv = [ordered]@{}
+    foreach ($m in $finalModules) {
+        if ($oldMod.ContainsKey($m)) { $modProv[$m]=$oldMod[$m]; continue }
+        $dir=Join-Path (Join-Path (Join-Path $profileDir 'node_modules') (Get-ModuleRelPath $m)) ''
+        if (Test-Path -LiteralPath $dir) { $ver=(Read-Json (Join-Path $dir 'package.json')).version; $modProv[$m]=[ordered]@{state='overwritten';originalBackup=$backup;originalVersion=$ver;originalHash=(Get-TreeDigest @(Get-KitTreeManifest $dir));managedVersion=''} }
+        else { $modProv[$m]=[ordered]@{state='created';originalBackup=$null;originalVersion=$null;originalHash=$null;managedVersion=''} }
+    }
+    Write-Output '[1/4] 解压共享 payload / Electron……'
+    Expand-SafeZip $archive $stage
+    if ($needsPet) { $edist = Join-Path $stage 'companions/whale-desktop/node_modules/electron/dist'; Expand-TrustedElectronArchive $electronPath $edist $platform }
+    $null = New-Item -ItemType Directory -Path (Join-Path $profileDir 'node_modules') -Force
+    $snm=Join-Path $stage 'profiles/desktop/node_modules'; $dnm=Join-Path $profileDir 'node_modules'
+    Write-Output '[2/4] 复制所选组件文件……'
+    foreach ($m in $finalModules) { $rel=Get-ModuleRelPath $m; $src=Join-Path $snm $rel; $dst=Join-Path $dnm $rel; $ver=(Read-Json (Join-Path $src 'package.json')).version; if($modProv[$m] -is [hashtable] -or $modProv[$m] -is [System.Collections.Specialized.OrderedDictionary]){$modProv[$m]['managedVersion']=$ver}else{Set-Member $modProv[$m] 'managedVersion' $ver}; if (Test-Path -LiteralPath $dst) { Remove-Tree $dst }; Copy-Tree $src $dst }
+    foreach ($p in $finalPlugins) { $src=Join-Path $snm $p.name; $dst=Join-Path $dnm $p.name; if (Test-Path -LiteralPath $dst) { Remove-Tree $dst }; Copy-Tree $src $dst }
+    $pinsDst=Join-Path $profileDir 'pinned-packages'; $null=New-Item -ItemType Directory -Path $pinsDst -Force
+    foreach ($p in $finalPlugins) { $fn=Split-Path ($p.source -replace '^file:\./','') -Leaf; Copy-Item -LiteralPath (Join-Path $stage ('profiles/desktop/pinned-packages/'+$fn)) -Destination (Join-Path $pinsDst $fn) -Force }
+    foreach ($p in $finalPlugins) {
+        Set-Member $existing.dependencies $p.name $p.source
+        $prov=$pluginProv[$p.name]; if ($prov.state -eq 'legacy-kit' -and $prov.originalSpec -and $prov.originalSpec -like 'file:./pinned-packages/*') { $oldPin=Join-Rel $profileDir ($prov.originalSpec -replace '^file:\./',''); $newPin=Join-Rel $profileDir ($p.source -replace '^file:\./',''); if ($oldPin -ne $newPin -and (Test-Path -LiteralPath $oldPin)) { Remove-Item -LiteralPath $oldPin -Force } }
+    }
+    $bundleList=@($manifest.officialBundles)
+    foreach ($p in $finalPlugins) { if ($bundleList -notcontains $p.name) { $bundleList += $p.name } }
+    foreach ($b in $oldBundles) { if ($bundleList -notcontains $b) { $bundleList += $b } }
+    Set-Member $existing.dsh.profile 'bundles' $bundleList
+    $external = @($existing.dependencies.PSObject.Properties | ForEach-Object { $_.Name } | Where-Object { $finalNames -notcontains $_ })
+    $lockState = 'matched'
+    if ($external.Count) { $lockPathP=Join-Path $profileDir 'pnpm-lock.yaml'; if (Test-Path -LiteralPath $lockPathP) { Remove-Item -LiteralPath $lockPathP -Force }; $lockState='needs-regeneration' }
+    else { Copy-Item -LiteralPath (Join-Path $stage ('profiles/desktop/locks/' + (Get-SelectionKey $final) + '.yaml')) -Destination (Join-Path $profileDir 'pnpm-lock.yaml') -Force }
+    $ws=Join-Path $stage 'profiles/desktop/pnpm-workspace.yaml'; if (-not (Test-Path -LiteralPath (Join-Path $profileDir 'pnpm-workspace.yaml'))) { Copy-Item -LiteralPath $ws -Destination (Join-Path $profileDir 'pnpm-workspace.yaml') -Force }
+    # public settings merge (only missing ids)
+    $defaultPatch=Join-Path $stage 'profiles/desktop/cordis.patch.yml'; $userPatch=Join-Path $profileDir 'cordis.patch.yml'
+    if (-not (Test-Path -LiteralPath $userPatch)) { Copy-Item -LiteralPath $defaultPatch -Destination $userPatch -Force } else { $userText=[IO.File]::ReadAllText($userPatch); $have=@([regex]::Matches($userText,'(?m)^- id:\s*["'']?([^"''\r\n]+?)["'']?\s*$') | ForEach-Object { $_.Groups[1].Value }); $tokens=[regex]::Matches([IO.File]::ReadAllText($defaultPatch),'(?ms)^- id:.*?(?=^- id:|\z)'); $add=''; foreach($m in $tokens){ $id=[regex]::Match($m.Value,'^- id:\s*(.+?)\s*$').Groups[1].Value; if($have -notcontains $id){$add+=$m.Value.TrimEnd()+"`n"} }; if($add){[IO.File]::WriteAllText($userPatch,$userText.TrimEnd()+"`n"+$add,(New-Object Text.UTF8Encoding($false)))} }
+    # home files
+    Write-Output '[3/4] 安装公共文件/桌宠……'
+    $agents=Join-Path $DshHome 'AGENTS.md'; if (-not (Test-Path -LiteralPath $agents)) { Copy-Item -LiteralPath (Join-Path $stage 'AGENTS.md') -Destination $agents }
+    foreach ($sn in 'anima-prompt','qwen-prompt','story') { $dst=Join-Path (Join-Path $DshHome 'skills') $sn; if (-not (Test-Path -LiteralPath $dst)) { $null=New-Item -ItemType Directory -Path (Split-Path $dst -Parent) -Force; Copy-Tree (Join-Path $stage ('skills/'+$sn)) $dst } }
+    $compPath=Join-Path $DshHome 'companions/whale-desktop'; $oldComp = $null; if ($oldMarker -and (Test-Member $oldMarker 'companionState')) { $oldComp=$oldMarker.companionState }
+    $touchComp = $needsPet -and (-not $oldComp -or -not $oldComp.installed -or $oldComp.sourceDigest -ne $manifest.companion.sourceDigest -or -not (Test-Path -LiteralPath $compPath))
+    $companionState=$oldComp
+    if ($touchComp) {
+        $stageComp=Join-Path $stage 'companions/whale-desktop'
+        $liveExists=(Test-Path -LiteralPath $compPath) -or (Test-IsLink $compPath)
+        $runtimeSource=$null
+        if ($liveExists -and -not ($oldComp -and -not $oldComp.installed -and $oldComp.provenance -eq 'preexisting' -and $oldComp.lastRuntimeBackup -and $oldComp.restoredRuntimeFingerprint -and (Test-Path -LiteralPath $oldComp.lastRuntimeBackup))) { $runtimeSource=$compPath }
+        elseif ($oldComp -and $oldComp.lastRuntimeBackup -and (Test-Path -LiteralPath $oldComp.lastRuntimeBackup)) { $runtimeSource=Join-Path $oldComp.lastRuntimeBackup 'files/companions/whale-desktop' }
+        if ($runtimeSource) { foreach ($r in 'user-data','integration.json','position.json') { $s=Join-Path $runtimeSource $r; if (Test-Path -LiteralPath $s) { Copy-Tree $s (Join-Path $stageComp $r) } } }
+        if ($liveExists) { $prev=Join-Path (Join-Path $DshHome 'companions') ('.whale-desktop.previous-' + [guid]::NewGuid().ToString('N').Substring(0,8)); Copy-Tree $compPath $prev -Move; try { Copy-Tree $stageComp $compPath -Move } catch { Copy-Tree $prev $compPath -Move; throw }; Remove-Tree $prev }
+        else { $null=New-Item -ItemType Directory -Path (Split-Path $compPath -Parent) -Force; Copy-Tree $stageComp $compPath -Move }
+        if ($TestFailpoint -eq 'AfterCompanionSwap') { throw 'TestFailpoint: AfterCompanionSwap' }
+        $prov=$null; $orig=$null
+        if ($oldComp) { $prov=$oldComp.provenance; $orig=$oldComp.originalBackup }
+        if (-not $oldComp) {
+            if ($legacyOwned -contains 'whale-girl' -or ($oldMarker -and $oldMarker.desktopPet)) { $prov='legacy-kit' }
+            elseif ($liveExists) { $prov='preexisting'; $orig=$backup } else { $prov='kit-created' }
+        }
+        if (-not $oldComp -or -not $oldComp.installed) { if ($liveExists) { $prov='preexisting'; $orig=$backup } }
+        $companionState=[ordered]@{installed=$true;sourceDigest=$manifest.companion.sourceDigest;provenance=$prov;originalBackup=$orig;lastRuntimeBackup=$(if($oldComp){$oldComp.lastRuntimeBackup}else{$null});restoredRuntimeFingerprint=$(if($oldComp){$oldComp.restoredRuntimeFingerprint}else{$null})}
+    }
+    if ($TestFailpoint -eq 'AfterProfileCopy') { throw 'TestFailpoint: AfterProfileCopy' }
+    $null=Reset-PackageManagerState $DshHome
+    $existing.dshEnvKit=[ordered]@{version=$manifest.version;source='https://github.com/SparklingAstronaut/dsh-env-kit';platform=$platform;components=$final;installedPlugins=$finalNames}
+    Write-Json $packagePath $existing
+    $marker=[ordered]@{version=$manifest.version;layout='official-home';payloadSha256=$manifest.payload.sha256;platform=$platform;components=$final;installedPlugins=$finalNames;pluginProvenance=$pluginProv;moduleProvenance=$modProv;companionState=$companionState;lockState=$lockState;backup=$backup;originBackup=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originBackup}else{$backup});originPolicy=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originPolicy}elseif($legacy){'pre-v2-upgrade'}else{'first-v2-install'});originHadProfile=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originHadProfile}else{[bool]$existing});hadProfile=[bool]$existing;desktopPet=($final -contains 'pet');dshExe=$DshExe;installedUtc=[DateTime]::UtcNow.ToString('o')}
+    Write-Json $markerPath $marker
+    if ($TestFailpoint -eq 'AfterMarkerWrite') { throw 'TestFailpoint: AfterMarkerWrite' }
+    Write-Output '[4/4] 校验安装结果……'
+    $null=Test-KitInstalled $DshHome $manifest $final
+    if ($TestFailpoint -eq 'BeforeFinalVerify') { throw 'TestFailpoint: BeforeFinalVerify' }
+    $extras=@($existing.dependencies.PSObject.Properties | ForEach-Object { $_.Name } | Where-Object { @($manifest.plugins | ForEach-Object { $_.name }) -notcontains $_ -and $legacyOwned -notcontains $_ })
+    Write-Output "安装完成：组件 $($final -join ', ')；已装插件 $($finalNames.Count) 个。"
+    if ($legacy) { Write-Output "迁移策略：$($marker.originPolicy)。本套件保留旧版已安装的可选组件；回滚仅恢复到 v2 升级前。" }
+    Write-Output "事务前快照：$backup"
+    if ($extras.Count) { Write-Output "检测到 kit 外的第三方依赖：$($extras -join '、')；活动 lock 已移除（lockState=needs-regeneration），请在 DSH 插件管理器或 pnpm 下一次操作时重建。" }
 } catch {
-    $reason = $_.Exception.Message
-    if ($changed) {
-        try { Restore-KitBackup $DshHome $backup $hadProfile; $state = '已自动恢复到安装前的状态。' }
-        catch { $state = "自动恢复失败，安装前的备份在：$backup" }
-    } else { $state = '你的 DSH 环境没有被改动。' }
+    Write-Host $_.ScriptStackTrace
+    $reason=$_.Exception.Message
+    if ($changed -and $backup) { try { Restore-KitSnapshot $DshHome $backup; if ($null -ne $oldMarkerText -and $oldMarkerText.Length -gt 0) { [IO.File]::WriteAllText($markerPath,$oldMarkerText,(New-Object Text.UTF8Encoding($false))) } elseif (Test-Path -LiteralPath $markerPath) { Remove-Item -LiteralPath $markerPath -Force }; $state='已自动恢复到事务前状态。' } catch { $state="自动恢复失败：$($_.Exception.Message)。事务前快照在：$backup" } } else { $state='未修改 DSH 环境。' }
     throw "安装失败：$reason $state"
 } finally {
-    try { Remove-Tree $stage } catch { }
-    if (Test-Path -LiteralPath ($stage + '-electron.zip')) { Remove-Item -LiteralPath ($stage + '-electron.zip') -Force }
+    if (Test-Path -LiteralPath $stage) { try { Remove-Tree $stage } catch {} }
+    if ($lockStream) { $lockStream.Dispose(); try { Remove-Item -LiteralPath $lockPath -Force } catch {} }
 }
-
-Write-Output ''
-Write-Output "安装完成：$(@($manifest.plugins).Count) 个插件已装进官方 DSH。"
-Write-Output '现在直接从 DeepSeek Harness 的官方图标打开即可，不需要其他启动器。'
-if ($result.extras.Count) { Write-Output "你原来装的其他插件已保留：$($result.extras -join '、')" }
-if ($result.settings -eq 'kept') { Write-Output '你已有的设置文件保持原样，没有写入套件的默认设置。' }
-Write-Output "安装前的环境备份在：$backup"
-Write-Output '第一次打开会比平时慢一些（要加载新插件），之后恢复正常。登录、API Key 和模型请在 DSH 设置里填写。'

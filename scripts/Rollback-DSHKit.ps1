@@ -1,16 +1,34 @@
-﻿param([string]$DshHome,[string]$DshExe,[switch]$Force)
+param([string]$DshHome,[string]$DshExe,[switch]$Force,[string]$TestFailpoint)
 . "$PSScriptRoot\Common.ps1"
 trap { Write-Host ''; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1 }
-$DshHome = Resolve-DshHome $DshHome
-Assert-NoLinks $DshHome
-$marker = Join-Path $DshHome '.env-kit.json'
-if (-not (Test-Path -LiteralPath $marker)) { throw '这个 DSH 数据目录里没有本套件的安装记录，无需撤销。' }
-$record = Read-Json $marker
-if (-not (Test-Member $record 'layout') -or $record.layout -ne 'official-home') { throw '这是旧版套件的独立目录，不是官方数据目录；直接删除它的快捷方式即可。' }
-if (-not $Force) { Assert-NotRunning (Resolve-DshExe $(if ($DshExe) { $DshExe } else { $record.dshExe })) }
-if ($record.hadProfile -and -not (Test-Path -LiteralPath (Join-Path $record.backup 'profiles-desktop'))) { throw "找不到安装前的备份：$($record.backup)" }
-$null = New-Item -ItemType Directory -Path $record.backup -Force
-Restore-KitBackup $DshHome $record.backup ([bool]$record.hadProfile)
-Write-Output '已撤销：DSH 的插件环境恢复到安装套件之前的状态。'
-Write-Output "带插件的那份环境没有删除，保存在：$($record.backup)"
-Write-Output '登录信息和聊天记录不受影响。套件带来的三个提示词技能、AGENTS.md 和桌宠组件仍留在数据目录里，不影响使用。'
+$manifest=Read-Json (Join-Path $KitRoot 'manifest.json'); $platform=Get-KitPlatform
+$DshHome=Assert-KitHomeSafe (Resolve-DshHome $DshHome)
+$markerPath=Join-Path $DshHome '.env-kit.json'
+if (-not (Test-Path -LiteralPath $markerPath -PathType Leaf)) { throw '没有套件安装记录，无需撤销。' }
+$marker=Read-Json $markerPath
+if ($marker.version -ne $manifest.version -or $marker.layout -ne 'official-home') { throw '不是 v2 套件 marker；旧版请先升级。' }
+if (-not $Force) { Assert-KitNotRunning $DshHome } else { Write-Warning '-Force 已跳过运行进程检查。' }
+$origin=$marker.originBackup
+$allowed=Join-Path $DshHome 'env-kit-backups'
+$originFull=Full-Path $origin
+if (-not $originFull.StartsWith((Full-Path $allowed)+[IO.Path]::DirectorySeparatorChar,[StringComparison]::Ordinal)) { throw "非法 origin 备份路径：$origin" }
+$null=Test-KitSnapshot $originFull
+$s=Read-Json (Join-Path $originFull 'snapshot.json')
+$lockPath=Join-Path $DshHome '.env-kit.lock'
+try { $lockStream=[IO.File]::Open($lockPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None) } catch { throw '另一个套件事务正在运行。' }
+$safety=$null; $v2Bytes=[IO.File]::ReadAllBytes($markerPath)
+try {
+    $safety=New-KitSnapshot $DshHome
+    if ($TestFailpoint -eq 'RollbackBeforeSwap') { throw 'TestFailpoint: RollbackBeforeSwap' }
+    Restore-KitSnapshot $DshHome $originFull
+    if ($TestFailpoint -eq 'RollbackAfterTreeBeforeMarker') { throw 'TestFailpoint: RollbackAfterTreeBeforeMarker' }
+    if ($s.markerKind -eq 'official-v1') { Copy-Item -LiteralPath (Join-Path $originFull 'marker.bin') -Destination $markerPath -Force } elseif ($s.markerKind -eq 'v2') { Copy-Item -LiteralPath (Join-Path $originFull 'marker.bin') -Destination $markerPath -Force } else { Remove-Item -LiteralPath $markerPath -Force }
+    if ($TestFailpoint -in @('RollbackBeforeVerify','RollbackMarkerWriteFail')) { throw "TestFailpoint: $TestFailpoint" }
+    Write-Output "已回滚到：$(if($marker.originPolicy -eq 'pre-v2-upgrade'){'v2 升级前（不保证首次 v1 安装前的更早状态）'}else{'首次 v2 安装前'})。"
+    Write-Output "带插件/后改的 profile 与受管文件已移入 origin 快照的 current-after：$originFull"
+    Write-Output '公共 skills、AGENTS.md、companion 按首次 v2 前状态恢复/移除；登录与聊天记录不在本套件受管范围。'
+} catch {
+    $reason=$_.Exception.Message
+    if ($safety) { try { Restore-KitSnapshot $DshHome $safety; [IO.File]::WriteAllBytes($markerPath,$v2Bytes); $u='已撤销本事务恢复，回到回滚前状态。' } catch { $u="回滚撤销失败：$($_.Exception.Message)。rollback safety=$safety" } } else { $u='尚未变更 live。' }
+    throw "回滚失败：$reason $u"
+} finally { if ($lockStream) { $lockStream.Dispose(); try { Remove-Item -LiteralPath $lockPath -Force } catch {} } }
