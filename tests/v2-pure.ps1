@@ -14,6 +14,14 @@ $rejected=$false; try { $null=Get-SelectedComponents 'darwin-arm64' @() $manifes
 $rejected=$false; try { $null=Get-SelectedComponents 'darwin-arm64' @('bogus') $manifest } catch { $rejected=$true }; Assert-That $rejected 'reject unknown component'
 Assert-That ((Get-ModuleRelPath '@aws-sdk/core') -eq '@aws-sdk/core') 'scoped package key'
 Assert-That ((Get-SelectionKey @('pet','core','opencode')) -eq 'core+opencode+pet') 'selection key order'
+foreach ($platform in 'darwin-arm64','win32-x64') {
+    $selection=@(Get-SelectedComponents $platform @() $manifest -WithWarmCollab)
+    Assert-That ((Get-SelectionKey $selection) -eq 'core+warm-collab') 'explicit Warm Collab selection'
+    Assert-That ((Get-SelectedComponents $platform @() $manifest) -notcontains 'warm-collab') 'warm disabled by default'
+    Assert-That (@(Get-ComponentPlugins $manifest $selection $true).Count -eq 11) 'external link excluded from owned plugins'
+    Assert-That (@(Get-ComponentPlugins $manifest $selection).Count -eq 12) 'warm pin selected'
+}
+Assert-That ((Get-SelectionKey @('warm-collab','pet','core','opencode')) -eq 'core+opencode+pet+warm-collab') 'warm lock order'
 # snapshot roundtrip with nested empty dir, symlink, executable bit
 $work=Join-Path ([IO.Path]::GetTempPath()) ('dsh-v2-pure-'+[guid]::NewGuid().ToString('N').Substring(0,8))
 $null=New-Item -ItemType Directory -Path $work -Force
@@ -53,6 +61,9 @@ function Assert-Rejected([scriptblock]$Action,[string]$Pattern) {
 }
 Assert-Rejected { Assert-That 'created' -eq 'overwritten' 'invalid comparison' } 'Unexpected assertion arguments'
 Assert-Rejected { Assert-That ('created' -eq 'overwritten') 'wrong provenance' } 'FAIL: wrong provenance'
+$missingLink=[pscustomobject]@{dependencies=[pscustomobject]@{'dsh-warm-collab'='link:../missing'}}
+Assert-Rejected { Test-WarmCollabLink $desktop $missingLink $null } 'DSH'
+Assert-Rejected { Test-WarmCollabLink $desktop $null ([pscustomobject]@{linkedWarmCollab=$true}) } 'DSH'
 $previousProfile=$env:USERPROFILE
 try {
     $env:USERPROFILE=$work

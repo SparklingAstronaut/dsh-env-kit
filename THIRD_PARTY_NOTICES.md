@@ -2,7 +2,7 @@
 
 新增安装、验证、启动和恢复脚本按根目录 MIT 许可提供。第三方组件保留各自许可，根目录许可不覆盖第三方权利。
 
-`third-party.json` 列出了全部 20 个生产包的名称、版本、仓库信息和许可文件路径；原有 LICENSE、COPYING、NOTICE 与作者信息保留在插件压缩包内。
+`third-party.json` 列出了生产包的名称、版本、仓库信息和许可文件路径；原有 LICENSE、COPYING、NOTICE 与作者信息保留在插件压缩包内。
 
 本地定制扩展包括任务完成提醒与桌宠联动。它们的套件副本包含相应 MIT 许可文件；本套件的发布不改变各第三方原有许可和署名。1.4.0 起不再随套件分发已被官方语音输入取代的 `dsh-gemini-voice` 与 `dsh-voice-router`。
 
@@ -23,3 +23,7 @@ whale-girl 来自 vlln/whale-girl（MIT），本套件使用 SparklingAstronaut/
 2.0.0 的 `third-party.json` 覆盖共享 payload 的 88 个顶层生产包（含传递依赖）。新增纳入的组件：`@tt-a1i/archify-dsh`（MIT，含 Archify 技能及其第三方声明）、`dsh-egm`（Apache-2.0，本地 DSH 0.3 fork，保留 LICENSE/NOTICE，打包排除 tests/backups/.git 与本地工作文档）、`dsh-quota-dashboard`（MIT）、`dsh-opencode-go`（MIT）及其依赖闭包（`@opencode/ai`、`@opencode/schema`、`undici`、AWS SDK/Smithy、google-auth-library 等，各自保留版本与许可文件）。`dsh-whale-desktop-integration` 1.1.7 为 kit 2.0.0 共享源码重打包（MIT），桌面伴生应用保留 whale-girl MIT 许可。
 
 `dsh-computer-use-win` 不再分发；私有 `@local/dsh-anchored-standard-preset` 不在公开 kit 中。
+
+## 暖流 · Warm Collab
+
+可选插件 [dsh-warm-collab](https://github.com/SparklingAstronaut/dsh-warm-collab) 0.1.0，独立仓库提交 `6f227dba906d1ae6dcd73f177897bcbf80b87327`。Copyright (c) 2026 Warm Collab contributors。套件仅分发运行文件和 MIT LICENSE，未打包评测数据。

@@ -15,8 +15,9 @@ $lockPath=Join-Path $DshHome '.env-kit.lock'; try { $lockStream=[IO.File]::Open(
 $oldMarkerText=[IO.File]::ReadAllText($markerPath); $backup=$null; $changed=$false; $profileDir=Get-ProfileRel $DshHome; $packagePath=Join-Path $profileDir 'package.json'; $compPath=Join-Path $DshHome 'companions/whale-desktop'
 try {
     $profile=Read-Json $packagePath; $oldDeps=@{}; foreach($p in $profile.dependencies.PSObject.Properties){$oldDeps[$p.Name]=$p.Value}; $oldBundles=@($profile.dsh.profile.bundles)
-    $removedPlugins=@(); foreach($p in $manifest.plugins){ if($removed -contains $p.component){$removedPlugins+=$p} }
-    $remainingPlugins=@(Get-ComponentPlugins $manifest $remaining); $remainingNames=@($remainingPlugins|ForEach-Object{$_.name}); $removedNames=@($removedPlugins|ForEach-Object{$_.name})
+    $linkedWarm=($marker.components -contains 'warm-collab') -and (Test-WarmCollabLink $profileDir $profile $marker)
+    $removedPlugins=@(Get-ComponentPlugins $manifest $removed $linkedWarm)
+    $remainingPlugins=@(Get-ComponentPlugins $manifest $remaining $linkedWarm); $remainingNames=@($remainingPlugins|ForEach-Object{$_.name}); $removedNames=@($removedPlugins|ForEach-Object{$_.name})
     # projected external roots: post-uninstall dependencies excluding remaining kit plugins; only roots with an actual projected directory are traversed
     $projectedDeps=@{}; foreach($kv in $oldDeps.GetEnumerator()){ if($removedNames -notcontains $kv.Key -or $kv.Key -in @($marker.pluginProvenance.PSObject.Properties | Where-Object { $_.Value.state -eq 'preexisting' -and $_.Value.originalSpec -ne $null } | ForEach-Object {$_.Name})){ if($remainingNames -notcontains $kv.Key){$projectedDeps[$kv.Key]=$kv.Value} } }
     Assert-Hash (Join-Path $KitRoot $manifest.payload.file) $manifest.payload.sha256
@@ -185,13 +186,13 @@ try {
     }
     if($TestFailpoint -eq 'AfterCompanionSwap'){throw 'TestFailpoint: AfterCompanionSwap'}
     $null=Reset-PackageManagerState $DshHome
-    $stillPlugins=@(Get-ComponentPlugins $manifest $remaining); $stillNames=@($stillPlugins|ForEach-Object{$_.name})
+    $stillPlugins=@(Get-ComponentPlugins $manifest $remaining $linkedWarm); $stillNames=@($stillPlugins|ForEach-Object{$_.name})
     $profile.dshEnvKit=[ordered]@{version=$manifest.version;source='https://github.com/SparklingAstronaut/dsh-env-kit';platform=$platform;components=$remaining;installedPlugins=$stillNames}
     Write-Json $packagePath $profile
-    $removedProv=@($removedPlugins|ForEach-Object{$_.name})
+    $removedProv=@((Get-ComponentPlugins $manifest $removed)|ForEach-Object{$_.name})
     $newPlugProv=[ordered]@{}; foreach($p in $marker.pluginProvenance.PSObject.Properties){ if($removedProv -notcontains $p.Name){$newPlugProv[$p.Name]=$p.Value} }
     $newModProv=[ordered]@{}; foreach($p in $marker.moduleProvenance.PSObject.Properties){ if($remainingMods -notcontains $p.Name){ if($p.Value.state -eq 'created' -and $externalClosure.Contains($p.Name)){continue}; if($p.Value.state -eq 'overwritten' -and $externalClosure.Contains($p.Name) -and -not (@($oldMod.PSObject.Properties|Where-Object{$_.Name -eq $p.Name}).Count)){continue} } else {$newModProv[$p.Name]=$p.Value} }
-    $newMarker=[ordered]@{version=$marker.version;layout='official-home';payloadSha256=$marker.payloadSha256;platform=$marker.platform;components=$remaining;installedPlugins=$stillNames;pluginProvenance=$newPlugProv;moduleProvenance=$newModProv;companionState=$companionState;lockState=$lockState;backup=$backup;originBackup=$marker.originBackup;originPolicy=$marker.originPolicy;originHadProfile=$marker.originHadProfile;hadProfile=$marker.hadProfile;desktopPet=($remaining -contains 'pet');dshExe=$marker.dshExe;installedUtc=[DateTime]::UtcNow.ToString('o')}
+    $newMarker=[ordered]@{version=$marker.version;layout='official-home';linkedWarmCollab=($linkedWarm -and $remaining -contains 'warm-collab');payloadSha256=$marker.payloadSha256;platform=$marker.platform;components=$remaining;installedPlugins=$stillNames;pluginProvenance=$newPlugProv;moduleProvenance=$newModProv;companionState=$companionState;lockState=$lockState;backup=$backup;originBackup=$marker.originBackup;originPolicy=$marker.originPolicy;originHadProfile=$marker.originHadProfile;hadProfile=$marker.hadProfile;desktopPet=($remaining -contains 'pet');dshExe=$marker.dshExe;installedUtc=[DateTime]::UtcNow.ToString('o')}
     Write-Json $markerPath $newMarker
     if($TestFailpoint -eq 'AfterMarkerWrite'){throw 'TestFailpoint: AfterMarkerWrite'}
     $null=Test-KitInstalled $DshHome $manifest $remaining

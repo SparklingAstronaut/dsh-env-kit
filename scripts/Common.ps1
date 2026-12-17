@@ -142,7 +142,28 @@ function Assert-Hash([string]$Path,[string]$Expected) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "缺少文件：$Path" }
     if ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $Expected.ToLowerInvariant()) { throw "文件校验不一致：$Path" }
 }
-function Get-ComponentPlugins($Manifest,[string[]]$Components) { @($Manifest.plugins | Where-Object { $Components -contains $_.component }) }
+function Get-ComponentPlugins($Manifest,[string[]]$Components,[bool]$LinkedWarm = $false) {
+    @($Manifest.plugins | Where-Object {
+        $Components -contains $_.component -and !($LinkedWarm -and $_.component -eq 'warm-collab')
+    })
+}
+
+# A developer link stays outside kit ownership and the frozen dependency set.
+function Test-WarmCollabLink($ProfileDir,$Package,$Marker) {
+    $name='dsh-warm-collab'
+    $dir=Join-Path $ProfileDir "node_modules/$name"
+    $wasLinked=(Test-Member $Marker 'linkedWarmCollab') -and $Marker.linkedWarmCollab
+    $declared=$Package -and (Test-Member $Package 'dependencies') -and (Test-Member $Package.dependencies $name)
+    $spec=if ($declared) { [string]$Package.dependencies.$name } else { '' }
+    $link=Test-IsLink $dir
+    if (!$link -and !$wasLinked -and $spec -notlike 'link:*') { return $false }
+    $pkgFile=Join-Path $dir 'package.json'
+    if (!$link -or !$declared -or !$spec -or !(Test-Path -LiteralPath $pkgFile -PathType Leaf) -or
+        (Read-Json $pkgFile).name -ne $name -or $Package.dsh.profile.bundles -notcontains $name) {
+        throw '暖流本地链接或注册不完整。请先在 DSH 中修复链接，套件不会覆盖它。'
+    }
+    return $true
+}
 function Get-ComponentModules($Manifest,[string[]]$Components) {
     $set = New-Object 'Collections.Generic.HashSet[string]'
     foreach ($c in $Manifest.components) { if ($Components -contains $c.id) { foreach ($m in @($c.modules)) { $null = $set.Add($m) } } }
@@ -152,10 +173,11 @@ function Get-ModuleRelPath([string]$Name) {
     if ($Name -notmatch '^(?:@[a-z0-9_.-]+/)?[a-z0-9_-][a-z0-9_.-]*$') { throw "非法包名：$Name" }
     return $Name
 }
-function Get-SelectionKey([string[]]$Components) { $order = @('core','opencode','pet','win-voice-notify','win-local-llm'); @($order | Where-Object { $Components -contains $_ }) -join '+' }
-function Get-SelectedComponents([string]$PlatformId,[string[]]$Components,$Manifest,[switch]$WithOpenCode,[switch]$WithPet,[switch]$WithVoiceNotify,[switch]$WithLocalLlm,[switch]$WithWindowsExtras,[switch]$SkipDesktopPet) {
+function Get-SelectionKey([string[]]$Components) { $order = @('core','opencode','pet','win-voice-notify','win-local-llm','warm-collab'); @($order | Where-Object { $Components -contains $_ }) -join '+' }
+function Get-SelectedComponents([string]$PlatformId,[string[]]$Components,$Manifest,[switch]$WithOpenCode,[switch]$WithWarmCollab,[switch]$WithPet,[switch]$WithVoiceNotify,[switch]$WithLocalLlm,[switch]$WithWindowsExtras,[switch]$SkipDesktopPet) {
     $ids = @('core')
     foreach ($c in @($Components)) { foreach ($x in @($c -split ',')) { if ($x.Trim()) { $ids += $x.Trim().ToLowerInvariant() } } }
+    if ($WithWarmCollab) { $ids += 'warm-collab' }
     if ($WithOpenCode) { $ids += 'opencode' }; if ($WithPet) { $ids += 'pet' }; if ($WithVoiceNotify) { $ids += 'win-voice-notify' }; if ($WithLocalLlm) { $ids += 'win-local-llm' }
     if ($WithWindowsExtras) { $ids += 'win-voice-notify'; $ids += 'win-local-llm' }
     if ($SkipDesktopPet -and ($ids -contains 'pet')) { throw '-SkipDesktopPet 与 pet 组件请求冲突；v2 中 pet 默认不安装，省略 -WithPet/-Components pet 即可。' }
@@ -430,7 +452,13 @@ function Test-KitInstalled([string]$DshHome,$Manifest,[string[]]$Components) {
     $profileDir=Get-ProfileRel $DshHome; $packagePath=Join-Path $profileDir 'package.json'
     if (-not (Test-Path -LiteralPath $packagePath -PathType Leaf)) { throw "缺少 profile：$packagePath" }
     $package=Read-Json $packagePath; $pf=Read-JsonMap (Join-Path $KitRoot 'payload-files.json')
-    $plugins=@(Get-ComponentPlugins $Manifest $Components)
+    $linkedWarm=$false
+    if ($Components -contains 'warm-collab') {
+        $marker=Read-Json (Join-Path $DshHome '.env-kit.json')
+        $linkedWarm=Test-WarmCollabLink $profileDir $package $marker
+        if ($linkedWarm -ne $marker.linkedWarmCollab) { throw '暖流来源已更改，请检查本地链接。' }
+    }
+    $plugins=@(Get-ComponentPlugins $Manifest $Components $linkedWarm)
     foreach ($p in $plugins) {
         $n=$p.name
         if (-not (Test-Member $package.dependencies $n) -or $package.dependencies.$n -ne $p.source) { throw "插件声明不一致：$n" }

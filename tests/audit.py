@@ -1,6 +1,6 @@
 """Offline audit for DSH Environment Kit v2 shared payload."""
 from pathlib import Path, PurePosixPath
-import hashlib, io, json, re, sys, tarfile, zipfile
+import base64, hashlib, io, json, re, sys, tarfile, zipfile
 root=Path(__file__).resolve().parents[1]
 manifest=json.loads((root/'manifest.json').read_text('utf-8'))
 assert manifest['format']==2 and manifest['version']=='2.0.0'
@@ -10,15 +10,15 @@ archive=root/manifest['payload']['file']
 assert hashlib.sha256(archive.read_bytes()).hexdigest()==manifest['payload']['sha256']
 expected=json.loads((root/'payload-files.json').read_text('utf-8'))
 components={c['id']:c for c in manifest['components']}
-assert list(components)==['core','opencode','pet','win-voice-notify','win-local-llm']
+assert list(components)==['core','opencode','pet','win-voice-notify','win-local-llm','warm-collab']
 assert [c['id'] for c in manifest['components'] if c.get('default')]==['core']
 assert components['win-voice-notify']['platforms']==['win32-x64'] and components['win-local-llm']['platforms']==['win32-x64']
 retired=manifest['retiredPlugins']; retired_names={r['name'] for r in retired}
 assert {'dsh-gemini-voice','dsh-voice-router','dsh-computer-use-win'}<=retired_names
 assert all(isinstance(r,dict) and r.get('lastSource','').startswith('file:./pinned-packages/') for r in retired)
 plugins=manifest['plugins']; names={p['name'] for p in plugins}
-assert len(plugins)==16 and len(names)==16
-expected_components={'core':{'dsh-better-sidebar','dsh-context','dsh-deepseek-chat','dsh-doublecheck','dsh-ego-browser','dsh-paste-spill','dsh-suggest-ghost','superpowers-dsh','@tt-a1i/archify-dsh','dsh-egm','dsh-quota-dashboard'},'opencode':{'dsh-opencode-go'},'pet':{'whale-girl','dsh-whale-desktop-integration'},'win-voice-notify':{'dsh-voice-notify'},'win-local-llm':{'dsh-local-llm-controller'}}
+assert len(plugins)==17 and len(names)==17
+expected_components={'core':{'dsh-better-sidebar','dsh-context','dsh-deepseek-chat','dsh-doublecheck','dsh-ego-browser','dsh-paste-spill','dsh-suggest-ghost','superpowers-dsh','@tt-a1i/archify-dsh','dsh-egm','dsh-quota-dashboard'},'opencode':{'dsh-opencode-go'},'pet':{'whale-girl','dsh-whale-desktop-integration'},'win-voice-notify':{'dsh-voice-notify'},'win-local-llm':{'dsh-local-llm-controller'},'warm-collab':{'dsh-warm-collab'}}
 for cid,expected_names in expected_components.items():
     assert {p['name'] for p in plugins if p['component']==cid}==expected_names,cid
 for p in plugins:
@@ -103,8 +103,8 @@ with zipfile.ZipFile(archive) as z:
     locks={n[len('profiles/desktop/locks/'):-5] for n in actual if n.startswith('profiles/desktop/locks/') and n.endswith('.yaml')}
     import itertools
     expected_keys=set()
-    optional=['opencode','pet','win-voice-notify','win-local-llm']
-    for r in range(5):
+    optional=['opencode','pet','win-voice-notify','win-local-llm','warm-collab']
+    for r in range(len(optional)+1):
         for combo in itertools.combinations(optional,r): expected_keys.add('+'.join(('core',)+combo))
     assert locks==expected_keys, (sorted(expected_keys-locks),sorted(locks-expected_keys))
     def lock_deps(text):
@@ -123,7 +123,33 @@ with zipfile.ZipFile(archive) as z:
         expected_plugin_names={p['name'] for p in plugins if p['component'] in key.split('+')}
         assert lock_deps(text)==expected_plugin_names,('lock importer',key,lock_deps(text)^expected_plugin_names)
         assert 'anchored-standard-preset' not in text and 'dsh-computer-use-win' not in text
+    warm=next(p for p in plugins if p['component']=='warm-collab')
+    assert components['warm-collab']['platforms']==manifest['platforms']
+    assert not components['warm-collab']['modules']
+    assert re.fullmatch(r'[0-9a-f]{40}',warm['revision'])
+    prefix='profiles/desktop/node_modules/dsh-warm-collab/'
+    assert {k[len(prefix):] for k in actual if k.startswith(prefix)}==set(
+        'LICENSE package.json cordis.patch.yml icon.svg index.js client.js lib/prompt.js lib/state.js locale/en.json locale/zh.json'.split())
+    meta=json.loads(z.read(prefix+'package.json'))
+    assert meta['name']==warm['name'] and meta['version']==warm['version']
+    assert not meta.get('dependencies') and meta['dsh']['bundle']['patch']=='./cordis.patch.yml'
+    assert 'name: dsh-warm-collab' in z.read(prefix+'cordis.patch.yml').decode()
+    rel=warm['source'][len('file:./'):]
+    sri=base64.b64encode(hashlib.sha512(z.read('profiles/desktop/'+rel)).digest()).decode()
+    for key in locks:
+        text=z.read('profiles/desktop/locks/'+key+'.yaml').decode()
+        if 'warm-collab' in key.split('+'):
+            assert 'specifier: '+warm['source'] in text
+            assert 'integrity: sha512-'+sri+', tarball: file:'+rel in text
+            package_key=warm['name']+'@file:'+rel+':'
+            assert text.count(package_key)==2
+            record=text.split(package_key,1)[1].split('\n\n',1)[0]
+            assert 'version: '+warm['version'] in record and meta['engines']['dsh'] in record
+            assert 'integrity: sha512-'+sri in record
+        else:
+            assert 'dsh-warm-collab' not in text
     patch=z.read('profiles/desktop/cordis.patch.yml').decode()
+    assert 'warm-collab' not in patch
     assert 'preference: zh' in patch and 'zh-CN' not in patch
     assert all(k not in patch for k in ['apiKey:','llamaDir:','providers:','OPENCODE_API_KEY','agent-default-model','/Users/'])
     assert 'https://cdn.jsdelivr.net/npm/dsh-plugin-catalog/index.json' in patch
@@ -140,4 +166,5 @@ with zipfile.ZipFile(archive) as z:
 assert not failures,json.dumps(failures,ensure_ascii=False)
 tp=json.loads((root/'third-party.json').read_text('utf-8'))
 assert len(tp)>=80
-print(json.dumps({'passed':True,'filesChecked':len(expected),'plugins':len(plugins),'components':len(components),'locks':16,'thirdPartyEntries':len(tp),'secretAndPathFindings':0}))
+assert any(p['name']==warm['name'] and p['version']==warm['version'] and p['license']=='MIT' for p in tp)
+print(json.dumps({'passed':True,'filesChecked':len(expected),'plugins':len(plugins),'components':len(components),'locks':len(locks),'thirdPartyEntries':len(tp),'secretAndPathFindings':0}))

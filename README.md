@@ -13,6 +13,15 @@
 | `pet` | 可选 | 两平台 | whale-girl 0.2.3、dsh-whale-desktop-integration 1.1.7 + whale-desktop Electron 伴生应用 |
 | `win-voice-notify` | 可选 | 仅 win32-x64 | dsh-voice-notify 1.0.0 |
 | `win-local-llm` | 可选 | 仅 win32-x64 | dsh-local-llm-controller 2.1.3 |
+| `warm-collab` | 可选 | 两平台 | dsh-warm-collab 0.1.0 |
+
+## 暖流 · Warm Collab
+
+[暖流](https://github.com/SparklingAstronaut/dsh-warm-collab) 独立维护。默认安装和 `-WithWindowsExtras` 均不包含它。首次选择 `-WithWarmCollab` 或 `-Components warm-collab` 后，后续增量安装会保留这个选项。插件内新会话默认开启，可用输入框的三色开关单独关闭。
+
+- 全新安装使用 0.1.0 的固定运行文件（源码提交 `6f227db`），无需访问 GitHub。卸载只移除套件管理的副本，保留 `DSH_HOME/warm-collab-state.json`。
+- 已注册的本地 link 会继续指向原仓库。套件不复制开发源码，也不接管该插件。校验会检查链接、包名、依赖与 bundle 注册。此时暖流仍算作外部依赖，活动 lock 按下方迁移规则处理。取消组件选择会保留原链接及注册。
+- 如果 link 失效，请先在 DSH 修复。完整回滚恢复首次安装前的 profile，之后新加的链接随原 profile 移至快照的 `current-after` 目录。
 
 ## 安装（Windows PowerShell 5.1/7）
 
@@ -21,6 +30,7 @@
 先完全退出 DeepSeek Harness，再双击 `Install.cmd`（默认只装 core）。可选组件用参数：
 
 ```powershell
+.\scripts\Install-DSHKit.ps1 -WithWarmCollab
 .\scripts\Install-DSHKit.ps1 -WithOpenCode
 .\scripts\Install-DSHKit.ps1 -WithPet
 .\scripts\Install-DSHKit.ps1 -WithVoiceNotify
@@ -36,6 +46,7 @@
 
 ```sh
 ./Install.command                        # 默认 core
+./Install.command -WithWarmCollab
 ./Install.command -WithOpenCode
 ./Install.command -WithPet               # 首次会下载并校验官方 Electron 45.1.0 darwin-arm64
 ./scripts/Install-DSHKit.ps1 -Components core,opencode,pet -Force   # 隔离测试/显式覆盖运行检查
@@ -47,6 +58,7 @@
 
 ```powershell
 ./scripts/Verify-DSHKit.ps1 -DshHome <数据目录>
+./scripts/Uninstall-DSHKit.ps1 -Components warm-collab -DshHome <数据目录>
 ./scripts/Uninstall-DSHKit.ps1 -Components pet -DshHome <数据目录>     # 仅可选组件；core 用 Rollback
 ./scripts/Rollback-DSHKit.ps1 -DshHome <数据目录>
 ```
@@ -62,7 +74,7 @@
 - 从 v1.4 升级：自动清理 `dsh-computer-use-win` 的依赖、bundle、目录、旧 pin 与 lock 条目；旧 `dsh-voice-notify`/`dsh-local-llm-controller`/桌宠若原已安装会保留并纳入已装状态。
 - v1 旧语音插件 `dsh-gemini-voice`、`dsh-voice-router` 仍为 retired，不再分发。
 - 存在 kit 外第三方依赖时不会保留已知不一致的旧活动 lock：`lockState=needs-regeneration`，请让 DSH 插件管理器或 pnpm 下次操作重建；无外部依赖时使用匹配选区 `locks/*.yaml`（`lockState=matched`）。
-- 公开 payload 由 canonical full lock 的 frozen 物化树构建；16 份选区 lock 位于 payload `profiles/desktop/locks/`。
+- 公开 payload 由 canonical full lock 的 frozen 物化树构建；32 份选区 lock 位于 payload `profiles/desktop/locks/`。
 
 ## 审计与测试
 
@@ -70,12 +82,14 @@
 python3 tests/audit.py
 ```
 
-`tests/audit.py` 校验 manifest format 2、16 个 pinned 插件（组件归属 11+1+2+2）、组件 modules 完整覆盖、所有选区 lock、无敏感/个人路径、无 anchored/computer-use-win。
+`tests/audit.py` 校验 manifest format 2、17 个 pinned 插件（组件归属 11+1+2+1+1+1）、组件 modules 完整覆盖、所有选区 lock、无敏感/个人路径、无 anchored/computer-use-win。
+
+使用 `pwsh -NoProfile -File tests/warm-collab.ps1` 测试安装、增量升级、故障恢复、卸载、重装与回滚。可附加 `-PreviousKit <旧版套件绝对路径>`，从该版本的默认安装开始升级。`tests/v2-provenance.ps1` 另行验证已有本地链接的生命周期。
 
 本机已验证（macOS、PowerShell 7.7.1、官方 DSH 0.3.0-rc.2）：
 - `tests/audit.py` 通过；官方 Host 隔离 RPC 冒烟：core-only 11 bundle / core+opencode 12 bundle 的所有声明 rows active，0 failed；
 - 临时 `DSH_HOME` 下公开脚本真实跑通：fresh core-only、增量 core+opencode、增量 core+pet（官方 Electron 45.1.0 mac 归档 sha 匹配、内部 symlink 保留）、重复安装幂等、Verify、卸载 opencode/pet、重装 pet、Rollback 回首次前空状态。
 
-Windows 上请分别使用 Windows PowerShell 5.1 和 PowerShell 7 运行 `tests/v2-pure.ps1`，覆盖 ASAR、路径预算、Junction 及回滚故障注入。运行两个完整集成测试时若临时目录过长，可将 `$env:DSH_KIT_TEST_ROOT` 设为短且可写的绝对目录，脚本会在其中创建独立的随机测试目录。
+Windows 上请分别使用 Windows PowerShell 5.1 和 PowerShell 7 运行 `tests/v2-pure.ps1`，覆盖 ASAR、路径预算、Junction 及回滚故障注入。运行完整集成测试时若临时目录过长，可将 `$env:DSH_KIT_TEST_ROOT` 设为短且可写的绝对目录，脚本会在其中创建独立的随机测试目录。
 
-**尚未完成/未宣称：** Windows 实机未跑；完整 EGM 故障注入矩阵与 CI 自动化（目前 workflow 只跑 static/pure）尚未全部完成；`tests/official-home-install.ps1`、`tests/v2-provenance.ps1` 需要装有官方 DSH 的机器手动执行。
+**尚未完成/未宣称：** Windows 实机未跑；完整 EGM 故障注入矩阵与 CI 自动化（目前 workflow 只跑 static/pure）尚未全部完成；`tests/official-home-install.ps1`、`tests/v2-provenance.ps1`、`tests/warm-collab.ps1` 需要装有官方 DSH 的机器手动执行。

@@ -1,6 +1,6 @@
 ﻿param(
     [string]$DshExe,[string]$DshHome,[string]$ElectronArchive,[string[]]$Components,
-    [switch]$WithOpenCode,[switch]$WithPet,[switch]$WithVoiceNotify,[switch]$WithLocalLlm,[switch]$WithWindowsExtras,[switch]$SkipDesktopPet,
+    [switch]$WithOpenCode,[switch]$WithWarmCollab,[switch]$WithPet,[switch]$WithVoiceNotify,[switch]$WithLocalLlm,[switch]$WithWindowsExtras,[switch]$SkipDesktopPet,
     [switch]$Force,[string]$TestFailpoint
 )
 . "$PSScriptRoot\Common.ps1"
@@ -11,7 +11,7 @@ $DshExe = Resolve-DshExe $DshExe
 Assert-Host $DshExe $manifest
 $DshHome = Assert-KitHomeSafe (Resolve-DshHome $DshHome)
 if (-not $Force) { Assert-KitNotRunning $DshHome } else { Write-Warning '-Force 已跳过运行进程检查；仅应作用于隔离测试/明确危险覆盖。' }
-$requested = @(Get-SelectedComponents $platform $Components $manifest -WithOpenCode:$WithOpenCode -WithPet:$WithPet -WithVoiceNotify:$WithVoiceNotify -WithLocalLlm:$WithLocalLlm -WithWindowsExtras:$WithWindowsExtras -SkipDesktopPet:$SkipDesktopPet)
+$requested = @(Get-SelectedComponents $platform $Components $manifest -WithOpenCode:$WithOpenCode -WithWarmCollab:$WithWarmCollab -WithPet:$WithPet -WithVoiceNotify:$WithVoiceNotify -WithLocalLlm:$WithLocalLlm -WithWindowsExtras:$WithWindowsExtras -SkipDesktopPet:$SkipDesktopPet)
 $archive = Join-Path $KitRoot $manifest.payload.file
 Assert-Hash $archive $manifest.payload.sha256
 $needsPet = $requested -contains 'pet'
@@ -52,6 +52,7 @@ try {
         if ($legacyMac) { if ($existing.dshEnvKit -and $existing.dshEnvKit.plugins) { $legacyOwned = @($existing.dshEnvKit.plugins) } }
         else { $legacyOwned = @('dsh-better-sidebar','dsh-context','dsh-deepseek-chat','dsh-doublecheck','dsh-ego-browser','dsh-paste-spill','dsh-suggest-ghost','superpowers-dsh','dsh-voice-notify','dsh-local-llm-controller','dsh-whale-desktop-integration','whale-girl') }
         foreach ($c in @($manifest.components | Where-Object { $_.id -ne 'core' })) {
+            if ($c.id -eq 'warm-collab') { continue }
             $all = $true; foreach ($cn in @($c.modules)) { $all=$false }
             foreach ($p in @($manifest.plugins | Where-Object { $_.component -eq $c.id })) { if (-not (Test-Member $existing.dependencies $p.name) -or -not (Test-Path -LiteralPath (Join-Path (Join-Path (Join-Path $profileDir 'node_modules') $p.name) 'package.json') -PathType Leaf)) { $all=$false } }
             if ($c.id -eq 'pet') { $desktop = ($oldMarker -and (Test-Member $oldMarker 'desktopPet') -and $oldMarker.desktopPet) -or ($legacyMac -and (Read-Json (Join-Path $DshHome '.env-kit-mac.json')).desktopPet); if (-not $desktop -or -not (Test-Path -LiteralPath (Join-Path $DshHome 'companions/whale-desktop'))) { $all=$false } }
@@ -72,7 +73,9 @@ try {
         if ($useLast) { Assert-HomeBackup $DshHome $oldComp.lastRuntimeBackup; $runtimeSource=Join-Path $oldComp.lastRuntimeBackup 'files/companions/whale-desktop' } elseif ($liveExists) { $runtimeSource=$compPath }
         if ($useLast -and !(Test-Path -LiteralPath $runtimeSource -PathType Container)) { throw '桌宠运行数据备份缺失' }
     }
-    $finalPlugins = @(Get-ComponentPlugins $manifest $final); $finalNames = @($finalPlugins | ForEach-Object { $_.name }); $finalModules = @(Get-ComponentModules $manifest $final)
+    $linkedWarm = ($final -contains 'warm-collab') -and (Test-WarmCollabLink $profileDir $existing $oldMarker)
+    if ($linkedWarm) { Write-Output '保留暖流本地链接，跳过套件副本。' }
+    $finalPlugins = @(Get-ComponentPlugins $manifest $final $linkedWarm); $finalNames = @($finalPlugins | ForEach-Object { $_.name }); $finalModules = @(Get-ComponentModules $manifest $final)
     if ($script:KitIsWindows) {
         $packages = @{}
         foreach ($name in ($finalNames + $finalModules)) { $packages[$name] = $true }
@@ -156,7 +159,7 @@ try {
     $null=Reset-PackageManagerState $DshHome
     Set-Member $existing dshEnvKit ([ordered]@{version=$manifest.version;source='https://github.com/SparklingAstronaut/dsh-env-kit';platform=$platform;components=$final;installedPlugins=$finalNames})
     Write-Json $packagePath $existing
-    $marker=[ordered]@{version=$manifest.version;layout='official-home';payloadSha256=$manifest.payload.sha256;platform=$platform;components=$final;installedPlugins=$finalNames;pluginProvenance=$pluginProv;moduleProvenance=$modProv;companionState=$companionState;lockState=$lockState;backup=$backup;originBackup=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originBackup}else{$backup});originPolicy=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originPolicy}elseif($legacy){'pre-v2-upgrade'}else{'first-v2-install'});originHadProfile=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originHadProfile}else{$hadProfileBefore});hadProfile=$hadProfileBefore;desktopPet=($final -contains 'pet');dshExe=$DshExe;installedUtc=[DateTime]::UtcNow.ToString('o')}
+    $marker=[ordered]@{version=$manifest.version;layout='official-home';linkedWarmCollab=$linkedWarm;payloadSha256=$manifest.payload.sha256;platform=$platform;components=$final;installedPlugins=$finalNames;pluginProvenance=$pluginProv;moduleProvenance=$modProv;companionState=$companionState;lockState=$lockState;backup=$backup;originBackup=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originBackup}else{$backup});originPolicy=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originPolicy}elseif($legacy){'pre-v2-upgrade'}else{'first-v2-install'});originHadProfile=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originHadProfile}else{$hadProfileBefore});hadProfile=$hadProfileBefore;desktopPet=($final -contains 'pet');dshExe=$DshExe;installedUtc=[DateTime]::UtcNow.ToString('o')}
     Write-Json $markerPath $marker
     if ($TestFailpoint -eq 'AfterMarkerWrite') { throw 'TestFailpoint: AfterMarkerWrite' }
     Write-Output '[4/4] 校验安装结果……'

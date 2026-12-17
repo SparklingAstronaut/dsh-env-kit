@@ -20,5 +20,6 @@ if (@($marker.components) -contains 'pet') {
     }
 }
 Write-Output "检查通过：官方 DSH $($manifest.hostVersion) + 组件 $($marker.components -join ', ')；插件 $(@($marker.installedPlugins).Count) 个；平台 $($marker.platform)。"
+if ((Test-Member $marker 'linkedWarmCollab') -and $marker.linkedWarmCollab) { Write-Output '暖流使用外部本地链接，仅检查注册与包名，不校验套件版文件哈希。' }
 if ($marker.lockState -eq 'needs-regeneration') { Write-Output '提示：存在 kit 外第三方依赖，活动 pnpm-lock.yaml 已暂不保留（needs-regeneration）；请让 DSH 插件管理器 / pnpm 重建一次。' }
 Write-Output '这里只检查文件、版本与 pin；登录、API Key、模型和语音需要你在 DSH 里实际试一次。'

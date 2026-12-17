@@ -89,12 +89,21 @@ try {
   $statePath=Join-Path $H 'warm-collab-state.json'
   Write-Json $statePath @{version=1;sessions=@{a=$false}}
   $before=(Get-FileHash -LiteralPath $packagePath).Hash
-  foreach ($step in 'install','uninstall','rollback') {
+  foreach ($step in 'install','upgrade','uninstall','deselect','rollback') {
     switch ($step) {
       'install' { Run-Script 'Install-DSHKit.ps1' @('-DshHome',$H,'-DshExe',$DshExe,'-Force','-WithOpenCode') }
+      'upgrade' {
+        Run-Script 'Install-DSHKit.ps1' @('-DshHome',$H,'-DshExe',$DshExe,'-Force','-WithWarmCollab')
+        Run-Script 'Verify-DSHKit.ps1' @('-DshHome',$H,'-DshExe',$DshExe)
+        $linked=Read-Json (Join-Path $H '.env-kit.json')
+        Assert-That ($linked.linkedWarmCollab -and $linked.components -contains 'warm-collab') 'linked selection'
+        Assert-That ($linked.installedPlugins -notcontains 'dsh-warm-collab') 'external owner'
+      }
+      'deselect' { Run-Script 'Uninstall-DSHKit.ps1' @('-DshHome',$H,'-DshExe',$DshExe,'-Force','-Components','warm-collab') }
       'uninstall' { Run-Script 'Uninstall-DSHKit.ps1' @('-DshHome',$H,'-DshExe',$DshExe,'-Force','-Components','opencode') }
       'rollback' { Run-Script 'Rollback-DSHKit.ps1' @('-DshHome',$H,'-Force') }
     }
+    Assert-That (!(Get-ChildItem (Join-Path $profileDir 'pinned-packages') -Filter 'dsh-warm-collab*.tgz' -ErrorAction SilentlyContinue)) 'no duplicate pin'
     $pkg=Read-Json $packagePath
     Assert-That ((Test-IsLink $link) -and (Test-Path (Join-Path $link 'package.json'))) "$step retained link"
     Assert-That ($pkg.dependencies.'dsh-warm-collab' -eq 'link:../../dev-plugin') "$step retained spec"

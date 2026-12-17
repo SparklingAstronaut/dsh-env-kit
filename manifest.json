@@ -8,7 +8,7 @@
   ],
   "payload": {
     "file": "vendor/plugins-shared.zip",
-    "sha256": "d08cabe2eedc136560e22d3e17d836cf546ef2e95a6992199e834533aadbc52e"
+    "sha256": "d9ff539ab77c33b2a3ae8f9641e9fe74fcc1bf0f0a247ca30a279d2e117b996a"
   },
   "officialBundles": [
     "@deepseek-ai/dsh-base",
@@ -145,6 +145,17 @@
       "default": false,
       "platforms": [
         "win32-x64"
+      ],
+      "modules": []
+    },
+    {
+      "id": "warm-collab",
+      "title": "暖流 · Warm Collab",
+      "description": "按会话切换协作风格，沿用已有的本地开发链接。",
+      "default": false,
+      "platforms": [
+        "win32-x64",
+        "darwin-arm64"
       ],
       "modules": []
     }
@@ -298,6 +309,16 @@
       "updatePolicy": "manual-versioned-archive",
       "repository": "https://github.com/Lbunc/dsh-local-llm-controller",
       "component": "win-local-llm"
+    },
+    {
+      "name": "dsh-warm-collab",
+      "version": "0.1.0",
+      "component": "warm-collab",
+      "source": "file:./pinned-packages/dsh-warm-collab-0.1.0-6f227db.tgz",
+      "sha256": "3100a8d89fadcadae26095edf1e78a414c536c777b817e882c1e4df215a7fcc7",
+      "updatePolicy": "manual-versioned-archive",
+      "repository": "https://github.com/SparklingAstronaut/dsh-warm-collab",
+      "revision": "6f227dba906d1ae6dcd73f177897bcbf80b87327"
     }
   ],
   "retiredPlugins": [
