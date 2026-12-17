@@ -107,7 +107,12 @@ try {
     $companionState=$marker.companionState
     if($removed -contains 'pet'){
         if(Test-Path -LiteralPath $compPath){ $prov=$companionState.provenance; $orig=$companionState.originalBackup
-            if($prov -eq 'preexisting' -and $orig -and (Test-Path -LiteralPath $orig)){ Restore-KitSnapshot $DshHome $orig; $fp=Get-TreeDigest @(Get-KitTreeManifest $compPath) } else { Remove-Tree $compPath; $fp=$null }
+            if($prov -eq 'preexisting' -and $orig -and (Test-Path -LiteralPath $orig)){
+                $null=Test-KitSnapshot $orig; $origState=Read-Json (Join-Path $orig 'snapshot.json')
+                if(-not $origState.targets.'companions/whale-desktop'.existed){ throw '原 companion 快照不完整。' }
+                $srcComp=Join-Path $orig 'files/companions/whale-desktop'; if(-not(Test-Path -LiteralPath $srcComp)){throw '原 companion 快照目录缺失。'}
+                if(Test-Path -LiteralPath $compPath){ Remove-Tree $compPath }; Copy-Tree $srcComp $compPath; $fp=Get-TreeDigest @(Get-KitTreeManifest $compPath)
+            } else { Remove-Tree $compPath; $fp=$null }
             $companionState=[ordered]@{installed=$false;sourceDigest=$companionState.sourceDigest;provenance=$prov;originalBackup=$orig;lastRuntimeBackup=$backup;restoredRuntimeFingerprint=$fp}
         }
     }

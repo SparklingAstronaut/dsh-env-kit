@@ -69,7 +69,7 @@ python3 tests/audit.py
 `tests/audit.py` 校验 manifest format 2、16 个 pinned 插件（组件归属 11+1+2+2）、组件 modules 完整覆盖、所有选区 lock、无敏感/个人路径、无 anchored/computer-use-win。
 
 本机已验证（macOS、PowerShell 7.7.1、官方 DSH 0.3.0-rc.2）：
-- `tests/audit.py` 通过；
+- `tests/audit.py` 通过；官方 Host 隔离 RPC 冒烟：core-only 11 bundle / core+opencode 12 bundle 的所有声明 rows active，0 failed；
 - 临时 `DSH_HOME` 下公开脚本真实跑通：fresh core-only、增量 core+opencode、增量 core+pet（官方 Electron 45.1.0 mac 归档 sha 匹配、内部 symlink 保留）、重复安装幂等、Verify、卸载 opencode/pet、重装 pet、Rollback 回首次前空状态。
 
-**尚未完成/未宣称：** Windows 实机未跑；官方 Host RPC 加载冒烟、部分 EGM 要求的故障注入/外部闭包/semver/provenance 细粒度、旧版测试脚本迁移与 CI/发布工具更新尚未全部完成；旧 v1 测试文件（`tests/contracts.mjs`、`official-home-install.ps1` 等）仍是 v1 口径，运行前需按 v2 契约更新。
+**尚未完成/未宣称：** Windows 实机未跑；完整 EGM 故障注入矩阵与 CI 自动化（目前 workflow 只跑 static/pure）尚未全部完成；`tests/official-home-install.ps1`、`tests/v2-provenance.ps1` 需要装有官方 DSH 的机器手动执行。

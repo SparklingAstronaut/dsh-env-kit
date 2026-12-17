@@ -146,3 +146,14 @@
 机器可读汇总见 [verification-results.json](verification-results.json)。测试结束后隔离实例和模型服务均已停止；测试与恢复备份保留在私有工作目录，未放入发布包。
 
 </details>
+
+## 2.0.0 本地验证（2026-12-17，macOS arm64，pwsh 7.7.1，官方 DSH 0.3.0-rc.2）
+
+- `python3 tests/audit.py`：PASS，10,491 文件、16 插件、5 组件、16 选区 lock、88 顶层第三方包，0 敏感/个人路径发现。
+- `tests/v2-pure.ps1`：PASS（组件选择、模块键、快照往返与篡改拒绝）。
+- `tests/official-home-install.ps1 -ElectronArchive <官方 45.1.0 mac 归档>`：PASS（fresh core 11 → 幂等 → +opencode 12 → +pet 14 → Verify → 卸载 pet → Verify → Rollback 回首次前空状态）。使用临时 `DSH_HOME`、公开脚本子进程、`-Force`；未触碰真实 profile。
+- `tests/v2-provenance.ps1`：PASS（overwritten `undici` 原版恢复、semver 冲突拒绝且无改动、created 模块被外部 dependencies/peer 闭包保留并 demote、scoped 同 scope 用户包保留）。
+- 手动/公开脚本场景验证（未纳入自动化）：official-v1 marker 升级 `originPolicy=pre-v2-upgrade` 且 Rollback 逐字节恢复旧 `.env-kit.json`；preexisting companion 卸载恢复原件、用户修改后重装更新 originalBackup、再卸载保留新偏好；安装 failpoint `AfterCompanionSwap` 自动恢复事务前空树；kit-created companion 卸载/重装运行数据延续。
+- 真实本机：官方 `plugin_manager remove_bundle` 卸载 `@local/dsh-anchored-standard-preset` 返回 `application: applied`；package.json 依赖 15→14，bundle 与 pnpm-lock 无 anchored 引用；官方留下的 node_modules symlink 单独 unlink；源目录及历史 legacy 备份副本已永久删除。
+- **官方 Host RPC 冒烟（通过）**：在隔离临时 DSH_HOME 把安装后的 `profiles/desktop` 复制为非保留名 `kit-smoke-core` / `kit-smoke-opencode`，用官方 CLI `dsh --profile <alias> --no-open --port 0 --host 127.0.0.1` 启动并解析完整认证 URL，调用 `pluginInventory/list` 与 `pluginManager/listBundles`；core-only 11 个第三方插件 bundle 的全部声明 rows 均 active、无 diagnostic；core+opencode 12 个 bundle 全部 active（entries 263、active 233、failed 0）；未安装可选/退役插件未加载。
+- **未验证/未完成**：Windows 实机、GitHub Actions 实际运行、完整 EGM 故障注入全覆盖与 CI 自动化；旧 v1 测试已删除/重写，CI 只运行静态与纯测试。不要将本记录解读为 Windows 实机验收通过。

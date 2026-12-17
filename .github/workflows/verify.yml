@@ -1,39 +1,51 @@
 name: Verify portable kit
+
 on: [push, pull_request, workflow_dispatch]
+
 jobs:
-  verify:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Audit payload, manifest, locks and secrets
+        run: python3 tests/audit.py
+      - name: Cross-platform pure tests (selection, snapshot round-trip)
+        shell: pwsh
+        run: ./tests/v2-pure.ps1
+
+  windows-static:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - uses: pnpm/action-setup@v4
-        with:
-          version: '11.28.5'
-      - name: Validate payload, secrets and paths
-        run: python tests/audit.py
-      - name: Migrate retired voice plugins (PowerShell 7)
-        shell: pwsh
-        run: ./tests/voice-migration.ps1
-      - name: Migrate retired voice plugins (Windows PowerShell 5.1)
+        with: { python-version: '3.12' }
+      - name: Audit payload, manifest, locks and secrets
+        run: python3 tests/audit.py
+      - name: PowerShell syntax check + pure tests (PowerShell 5.1)
+        shell: powershell
+        run: |
+          Get-ChildItem scripts/*.ps1 | ForEach-Object { $e=$null; [System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$null,[ref]$e) | Out-Null; if($e.Count){ throw "$($_.Name): $($e[0].Message)" } }
+          ./tests/v2-pure.ps1
+      - name: Retired voice migration test
         shell: powershell
         run: ./tests/voice-migration.ps1
-      - name: Install into official-style homes (fresh, existing, repeat, undo)
+
+  macos-static:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Audit payload, manifest, locks and secrets
+        run: python3 tests/audit.py
+      - name: Pure tests (pwsh)
         shell: pwsh
-        run: ./tests/official-home-install.ps1
-      - name: Same install under Windows PowerShell 5.1
-        shell: powershell
-        run: ./tests/official-home-install.ps1
-      - name: Extract isolated fixture
-        shell: pwsh
-        run: Expand-Archive -LiteralPath vendor/plugins-win-x64.zip -DestinationPath "$env:RUNNER_TEMP\kit-home"
-      - name: Exercise frontend and notification contracts
-        shell: pwsh
-        run: node tests/contracts.mjs "$env:RUNNER_TEMP\kit-home"
-      - name: Add and remove another package, then restore from an empty directory
-        shell: pwsh
-        run: ./tests/package-operations.ps1 -DshHome "$env:RUNNER_TEMP\kit-home"
+        run: ./tests/v2-pure.ps1
+
+# Full lifecycle tests need the real official DSH 0.3.0-rc.2 installation:
+#   pwsh ./tests/official-home-install.ps1 -ElectronArchive <verified electron zip>
+#   pwsh ./tests/v2-provenance.ps1
+# Run them on a machine with the official DSH app installed (or a self-hosted runner),
+# never against the real ~/.dsh home. They were run locally on macOS arm64 for this change.

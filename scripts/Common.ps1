@@ -253,7 +253,12 @@ function Remove-RetiredKitPlugins([string]$ProfileDir,$Manifest) {
     $lock=Join-Path $ProfileDir 'pnpm-lock.yaml'
     if (Test-Path -LiteralPath $lock) {
         $text=[IO.File]::ReadAllText($lock); $orig=$text
-        foreach ($rule in @($Manifest.retiredPlugins)) { $n=$rule.name; $pattern='(?ms)^      [''"]?'+[regex]::Escape($n)+'[''"]?:\r?\n(?:        .*\r?\n)+'; $text=[regex]::Replace($text,$pattern,'') ; $text=[regex]::Replace($text,'(?ms)^  '+[regex]::Escape($n)+'@[^\r\n]*:\r?\n(?:    .*\r?\n)+','') }
+        $names=@($Manifest.retiredPlugins | ForEach-Object { $_.name })
+        $lines=$text -split "`r?`n"; $out=New-Object Collections.Generic.List[string]; $removedAny=$false; $i=0
+        while($i -lt $lines.Length){ $line=$lines[$i]; $trim=$line.TrimStart(' '); $indent=$line.Length-$trim.Length; $isHeader=$false; foreach($n in $names){ if($trim.StartsWith($n+':') -or $trim.StartsWith($n+'@')){$isHeader=$true;break} }
+            if($isHeader){ $removedAny=$true; $i++; while($i -lt $lines.Length -and $lines[$i].Trim().Length -gt 0 -and ($lines[$i].Length-$lines[$i].TrimStart(' ').Length) -gt $indent){$i++}; continue }
+            $out.Add($line); $i++ }
+        if($removedAny){ $tail=if($text.EndsWith("`n")){"`n"}else{""}; $text=($out -join "`n")+$tail }
         if ($text -ne $orig) { [IO.File]::WriteAllText($lock,$text,(New-Object Text.UTF8Encoding($false))); $changed=$true }
     }
     $speech=Join-Path $ProfileDir 'cordis.patch.yml'

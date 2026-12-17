@@ -17,3 +17,9 @@
 dsh-deepseek-chat 来自 xingxingbk-git/dsh-deepseek-chat。自套件 1.2.0 起使用上游正式发布的 0.3.0 归档，保留上游 README、仓库信息及预编译产物；该版本未声明 package.json license 字段，也未提供独立 LICENSE，本套件 MIT 许可不授予该第三方组件的额外权利。
 
 whale-girl 来自 vlln/whale-girl（MIT），本套件使用 SparklingAstronaut/whale-girl fork 的 DSH 0.3 路由匿名兼容补丁；dsh-suggest-ghost 来自 dsh-plugin-collection/dsh-suggest-ghost（MIT），本套件使用 SparklingAstronaut/dsh-suggest-ghost fork 的 DSH 0.3 兼容与去发光补丁。两个补丁包均保留原项目的 MIT LICENSE。
+
+## 2.0.0
+
+2.0.0 的 `third-party.json` 覆盖共享 payload 的 88 个顶层生产包（含传递依赖）。新增纳入的组件：`@tt-a1i/archify-dsh`（MIT，含 Archify 技能及其第三方声明）、`dsh-egm`（Apache-2.0，本地 DSH 0.3 fork，保留 LICENSE/NOTICE，打包排除 tests/backups/.git 与本地工作文档）、`dsh-quota-dashboard`（MIT）、`dsh-opencode-go`（MIT）及其依赖闭包（`@opencode/ai`、`@opencode/schema`、`undici`、AWS SDK/Smithy、google-auth-library 等，各自保留版本与许可文件）。`dsh-whale-desktop-integration` 1.1.7 为 kit 2.0.0 共享源码重打包（MIT），桌面伴生应用保留 whale-girl MIT 许可。
+
+`dsh-computer-use-win` 不再分发；私有 `@local/dsh-anchored-standard-preset` 不在公开 kit 中。

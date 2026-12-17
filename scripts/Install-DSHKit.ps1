@@ -37,7 +37,7 @@ try { $lockStream = [IO.File]::Open($lockPath,[IO.FileMode]::CreateNew,[IO.FileA
 $profileDir = Get-ProfileRel $DshHome; $packagePath = Join-Path $profileDir 'package.json'; $markerPath = Join-Path $DshHome '.env-kit.json'
 $stage = Join-Path $DshHome ('.kit-stage-' + [guid]::NewGuid().ToString('N').Substring(0,8)); $backup = $null; $oldMarkerBytes = $null; $oldMarkerText = $null; $changed = $false
 try {
-    $oldMarker = $null; $oldMarkerText = $null
+    $oldMarker = $null; $oldMarkerText = $null; $hadProfileBefore = Test-Path -LiteralPath $packagePath -PathType Leaf
     if (Test-Path -LiteralPath $markerPath -PathType Leaf) { $oldMarker = Read-Json $markerPath; $oldMarkerText = [IO.File]::ReadAllText($markerPath) }
     if ($oldMarker -and $oldMarker.version -eq $manifest.version -and $oldMarker.payloadSha256 -eq $manifest.payload.sha256 -and $oldMarker.platform -eq $platform) {
         $missing = @($requested | Where-Object { @($oldMarker.components) -notcontains $_ })
@@ -126,9 +126,11 @@ try {
     if ($touchComp) {
         $stageComp=Join-Path $stage 'companions/whale-desktop'
         $liveExists=(Test-Path -LiteralPath $compPath) -or (Test-IsLink $compPath)
-        $runtimeSource=$null
-        if ($liveExists -and -not ($oldComp -and -not $oldComp.installed -and $oldComp.provenance -eq 'preexisting' -and $oldComp.lastRuntimeBackup -and $oldComp.restoredRuntimeFingerprint -and (Test-Path -LiteralPath $oldComp.lastRuntimeBackup))) { $runtimeSource=$compPath }
-        elseif ($oldComp -and $oldComp.lastRuntimeBackup -and (Test-Path -LiteralPath $oldComp.lastRuntimeBackup)) { $runtimeSource=Join-Path $oldComp.lastRuntimeBackup 'files/companions/whale-desktop' }
+        $runtimeSource=$null; $liveFp=$null; if($liveExists){ $liveFp=Get-TreeDigest @(Get-KitTreeManifest $compPath) }
+        $useLast = $false
+        if (-not $liveExists -and $oldComp -and $oldComp.lastRuntimeBackup -and (Test-Path -LiteralPath $oldComp.lastRuntimeBackup)) { $useLast=$true }
+        elseif ($liveExists -and $oldComp -and -not $oldComp.installed -and $oldComp.provenance -eq 'preexisting' -and $oldComp.lastRuntimeBackup -and (Test-Path -LiteralPath $oldComp.lastRuntimeBackup) -and $oldComp.restoredRuntimeFingerprint -and $liveFp -eq $oldComp.restoredRuntimeFingerprint) { $useLast=$true }
+        if ($useLast) { $runtimeSource=Join-Path $oldComp.lastRuntimeBackup 'files/companions/whale-desktop' } elseif ($liveExists) { $runtimeSource=$compPath }
         if ($runtimeSource) { foreach ($r in 'user-data','integration.json','position.json') { $s=Join-Path $runtimeSource $r; if (Test-Path -LiteralPath $s) { Copy-Tree $s (Join-Path $stageComp $r) } } }
         if ($liveExists) { $prev=Join-Path (Join-Path $DshHome 'companions') ('.whale-desktop.previous-' + [guid]::NewGuid().ToString('N').Substring(0,8)); Copy-Tree $compPath $prev -Move; try { Copy-Tree $stageComp $compPath -Move } catch { Copy-Tree $prev $compPath -Move; throw }; Remove-Tree $prev }
         else { $null=New-Item -ItemType Directory -Path (Split-Path $compPath -Parent) -Force; Copy-Tree $stageComp $compPath -Move }
@@ -139,14 +141,14 @@ try {
             if ($legacyOwned -contains 'whale-girl' -or ($oldMarker -and $oldMarker.desktopPet)) { $prov='legacy-kit' }
             elseif ($liveExists) { $prov='preexisting'; $orig=$backup } else { $prov='kit-created' }
         }
-        if (-not $oldComp -or -not $oldComp.installed) { if ($liveExists) { $prov='preexisting'; $orig=$backup } }
+        if ((-not $oldComp -or -not $oldComp.installed) -and $liveExists -and $prov -ne 'legacy-kit') { $prov='preexisting'; $orig=$backup }
         $companionState=[ordered]@{installed=$true;sourceDigest=$manifest.companion.sourceDigest;provenance=$prov;originalBackup=$orig;lastRuntimeBackup=$(if($oldComp){$oldComp.lastRuntimeBackup}else{$null});restoredRuntimeFingerprint=$(if($oldComp){$oldComp.restoredRuntimeFingerprint}else{$null})}
     }
     if ($TestFailpoint -eq 'AfterProfileCopy') { throw 'TestFailpoint: AfterProfileCopy' }
     $null=Reset-PackageManagerState $DshHome
     $existing.dshEnvKit=[ordered]@{version=$manifest.version;source='https://github.com/SparklingAstronaut/dsh-env-kit';platform=$platform;components=$final;installedPlugins=$finalNames}
     Write-Json $packagePath $existing
-    $marker=[ordered]@{version=$manifest.version;layout='official-home';payloadSha256=$manifest.payload.sha256;platform=$platform;components=$final;installedPlugins=$finalNames;pluginProvenance=$pluginProv;moduleProvenance=$modProv;companionState=$companionState;lockState=$lockState;backup=$backup;originBackup=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originBackup}else{$backup});originPolicy=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originPolicy}elseif($legacy){'pre-v2-upgrade'}else{'first-v2-install'});originHadProfile=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originHadProfile}else{[bool]$existing});hadProfile=[bool]$existing;desktopPet=($final -contains 'pet');dshExe=$DshExe;installedUtc=[DateTime]::UtcNow.ToString('o')}
+    $marker=[ordered]@{version=$manifest.version;layout='official-home';payloadSha256=$manifest.payload.sha256;platform=$platform;components=$final;installedPlugins=$finalNames;pluginProvenance=$pluginProv;moduleProvenance=$modProv;companionState=$companionState;lockState=$lockState;backup=$backup;originBackup=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originBackup}else{$backup});originPolicy=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originPolicy}elseif($legacy){'pre-v2-upgrade'}else{'first-v2-install'});originHadProfile=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originHadProfile}else{$hadProfileBefore});hadProfile=$hadProfileBefore;desktopPet=($final -contains 'pet');dshExe=$DshExe;installedUtc=[DateTime]::UtcNow.ToString('o')}
     Write-Json $markerPath $marker
     if ($TestFailpoint -eq 'AfterMarkerWrite') { throw 'TestFailpoint: AfterMarkerWrite' }
     Write-Output '[4/4] 校验安装结果……'
