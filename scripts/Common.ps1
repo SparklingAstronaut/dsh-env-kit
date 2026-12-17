@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $script:KitRoot = Split-Path $PSScriptRoot -Parent
 $script:KitIsWindows = ($env:OS -eq 'Windows_NT') -or ($PSVersionTable.PSEdition -eq 'Desktop')
@@ -52,6 +52,17 @@ function Assert-KitHomeSafe([string]$HomeDir) {
         if ($full.Length -gt 100) { throw 'DSH 数据目录路径太长，Windows 可能放不下插件文件。' }
         if ($full.Length -gt 66) { throw 'DSH 数据目录路径过长（需为备份/恢复预留 Windows MAX_PATH 预算）；请使用更短路径。' }
     } elseif ($full -eq $HOME -or $full -eq (Join-Path $HOME '.dsh')) { if ($full -eq $HOME) { throw '拒绝家目录作为 DSH 数据目录。' } }
+    foreach ($rel in 'env-kit-backups','.env-kit.json','profiles','skills','companions','profiles/desktop',
+        'profiles/desktop/package.json','profiles/desktop/node_modules','profiles/desktop/pinned-packages',
+        'profiles/desktop/cordis.patch.yml','profiles/desktop/pnpm-lock.yaml') {
+        if (Test-IsLink (Join-Path $full $rel)) { throw "禁止通过链接写入受管路径：$rel" }
+    }
+    $nm=Join-Path $full 'profiles/desktop/node_modules'
+    if (Test-Path -LiteralPath $nm -PathType Container) {
+        foreach ($scope in Get-ChildItem -LiteralPath $nm -Force -Filter '@*') {
+            if (Test-IsLink $scope.FullName) { throw "依赖作用域不能为链接：$($scope.Name)" }
+        }
+    }
     return $full
 }
 function Resolve-DshExe([string]$DshExe) {
@@ -131,7 +142,10 @@ function Get-ComponentModules($Manifest,[string[]]$Components) {
     foreach ($c in $Manifest.components) { if ($Components -contains $c.id) { foreach ($m in @($c.modules)) { $null = $set.Add($m) } } }
     @($set | Sort-Object)
 }
-function Get-ModuleRelPath([string]$Name) { if ($Name.StartsWith('@')) { $a=$Name.Split('/'); if ($a.Length -ne 2) { throw "非法 scoped 包名：$Name" }; return (Join-Path $a[0] $a[1]) }; if ($Name -match '/') { throw "非法包名：$Name" }; return $Name }
+function Get-ModuleRelPath([string]$Name) {
+    if ($Name -notmatch '^(?:@[a-z0-9_.-]+/)?[a-z0-9_-][a-z0-9_.-]*$') { throw "非法包名：$Name" }
+    return $Name
+}
 function Get-SelectionKey([string[]]$Components) { $order = @('core','opencode','pet','win-voice-notify','win-local-llm'); @($order | Where-Object { $Components -contains $_ }) -join '+' }
 function Get-SelectedComponents([string]$PlatformId,[string[]]$Components,$Manifest,[switch]$WithOpenCode,[switch]$WithPet,[switch]$WithVoiceNotify,[switch]$WithLocalLlm,[switch]$WithWindowsExtras,[switch]$SkipDesktopPet) {
     $ids = @('core')
@@ -174,8 +188,28 @@ function Expand-TrustedElectronArchive([string]$Archive,[string]$Destination,[st
 }
 function Copy-Tree([string]$From,[string]$To,[switch]$Move) {
     if ($script:KitIsWindows) {
-        $opts = @('/E','/XJ','/R:1','/W:1','/NFL','/NDL','/NJH','/NJS','/NP'); if ($Move) { $opts += '/MOVE' }
-        & robocopy $From $To @opts | Out-Null; if ($LASTEXITCODE -ge 8) { throw "复制失败：$From" }; $global:LASTEXITCODE = 0
+        $item = Get-Item -LiteralPath $From -Force
+        $null = [IO.Directory]::CreateDirectory((Split-Path $To -Parent))
+        if (Test-IsLink $To) { throw "拒绝写入链接：$To" }
+        if ($Move -and !(Test-Path -LiteralPath $To)) {
+            if ($item.PSIsContainer) { [IO.Directory]::Move($From,$To) }
+            else { [IO.File]::Move($From,$To) }
+            return
+        }
+        if (Test-IsLink $From) {
+            $target = Get-LinkValue $item
+            if ($item.LinkType -eq 'Junction') {
+                $null = New-Item -ItemType Junction -Path $To -Target $target
+            } elseif ($item.LinkType -eq 'SymbolicLink') {
+                $null = New-Item -ItemType SymbolicLink -Path $To -Target $target
+            } else { throw "不支持的链接：$From" }
+        } elseif ($item.PSIsContainer) {
+            $null = [IO.Directory]::CreateDirectory($To)
+            foreach ($child in Get-ChildItem -LiteralPath $From -Force) {
+                Copy-Tree $child.FullName (Join-Path $To $child.Name)
+            }
+        } else { [IO.File]::Copy($From,$To,$true) }
+        if ($Move) { Remove-Tree $From }
     } else {
         $parent = Split-Path $To -Parent; if ($parent -and -not (Test-Path -LiteralPath $parent)) { $null = New-Item -ItemType Directory -Path $parent -Force }
         if (Test-Path -LiteralPath $To) { & /bin/cp -a "$From/." "$To/"; if ($LASTEXITCODE -ne 0) { throw "复制失败：$From" }; if ($Move) { Remove-Tree $From } }
@@ -185,24 +219,56 @@ function Copy-Tree([string]$From,[string]$To,[switch]$Move) {
 }
 function Remove-Tree([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path) -and -not (Test-IsLink $Path)) { return }
-    if ($script:KitIsWindows) { & cmd /c rd /s /q "`"$Path`""; if (Test-Path -LiteralPath $Path) { throw "无法删除：$Path" }; $global:LASTEXITCODE = 0 }
+    if ($script:KitIsWindows) {
+        $item = Get-Item -LiteralPath $Path -Force
+        if (!$item.PSIsContainer) { Remove-Item -LiteralPath $Path -Force }
+        else {
+            if (!(Test-IsLink $Path)) {
+                foreach ($child in Get-ChildItem -LiteralPath $Path -Force) { Remove-Tree $child.FullName }
+            }
+            [IO.Directory]::Delete($Path,$false)
+        }
+    }
     else { & /bin/rm -rf -- $Path; if ($LASTEXITCODE -ne 0) { throw "无法删除：$Path" } }
 }
-function Test-IsLink([string]$Path) { if (-not (Test-Path -LiteralPath $Path)) { return $false }; $i = Get-Item -LiteralPath $Path -Force; return [bool]($i.Attributes -band [IO.FileAttributes]::ReparsePoint -or ($i.LinkType)) }
+function Test-IsLink([string]$Path) {
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    return [bool]($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint))
+}
+function Get-LinkValue($Item) {
+    if (Test-Member $Item 'LinkTarget') { return $Item.LinkTarget }
+    return @($Item.Target)[0]
+}
+function Get-EntryMode($Item) {
+    if (!$script:KitIsMacOS) { return $null }
+    if ((Test-Member $Item 'UnixFileMode') -and !($Item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        return [Convert]::ToString([int]$Item.UnixFileMode,8)
+    }
+    if ($IsLinux) { return (& /usr/bin/stat -c '%a' -- $Item.FullName).Trim() }
+    return (& /usr/bin/stat -f '%Lp' -- $Item.FullName).Trim()
+}
+function Get-ChildrenNoFollow($Dir) {
+    foreach ($child in Get-ChildItem -LiteralPath $Dir -Force) {
+        $child
+        if ($child.PSIsContainer -and !($child.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            Get-ChildrenNoFollow $child.FullName
+        }
+    }
+}
 function Replace-Tree([string]$From,[string]$To) { Remove-Tree $To; Copy-Tree $From $To -Move }
 function Get-KitTreeManifest([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path) -and -not (Test-IsLink $Path)) { return @() }
-    if (Test-IsLink $Path) { $i=Get-Item -LiteralPath $Path -Force; return @([ordered]@{path='.';type='symlink';linkTarget=$i.LinkTarget;sha256=$null;mode=$null}) }
+    if (Test-IsLink $Path) { $i=Get-Item -LiteralPath $Path -Force; return @([ordered]@{path='.';type=$(if($i.LinkType -eq 'Junction'){'junction'}else{'symlink'});linkTarget=(Get-LinkValue $i);sha256=$null;mode=$null}) }
     $leafItem=Get-Item -LiteralPath $Path -Force
-    if (-not $leafItem.PSIsContainer) { $h=(Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant(); $m=$null; if($script:KitIsMacOS){$m=(& /usr/bin/stat -f '%Lp' -- $Path).Trim()}; return @([ordered]@{path='';type='file';linkTarget=$null;sha256=$h;mode=$m}) }
+    if (-not $leafItem.PSIsContainer) { $h=(Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant(); $m=$null; if($script:KitIsMacOS){$m=Get-EntryMode $leafItem}; return @([ordered]@{path='';type='file';linkTarget=$null;sha256=$h;mode=$m}) }
     $result = New-Object Collections.Generic.List[object]
     $base = (Resolve-Path -LiteralPath $Path).ProviderPath.TrimEnd('\','/')
-    foreach ($item in @(Get-ChildItem -LiteralPath $base -Recurse -Force)) {
+    foreach ($item in @(Get-ChildrenNoFollow $base)) {
         $rel = if ($item.FullName.StartsWith($base + [IO.Path]::DirectorySeparatorChar)) { $item.FullName.Substring($base.Length+1).Replace('\','/') } else { $item.Name }; $type='file'; $hash=$null; $target=$null; $mode=$null
-        if (Test-IsLink $item.FullName) { $type='symlink'; $target=$item.LinkTarget }
+        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { $type=if($item.LinkType -eq 'Junction'){'junction'}else{'symlink'}; $target=Get-LinkValue $item }
         elseif ($item.PSIsContainer) { $type='dir' }
         else { $hash=(Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
-        if ($script:KitIsMacOS) { $mode=(& /usr/bin/stat -f '%Lp' -- $item.FullName).Trim() }
+        if ($script:KitIsMacOS) { $mode=Get-EntryMode $item }
         $result.Add([ordered]@{path=$rel;type=$type;linkTarget=$target;sha256=$hash;mode=$mode})
     }
     return @($result | Sort-Object { $_.path })
@@ -218,25 +284,59 @@ function New-KitSnapshot([string]$DshHome) {
     foreach ($p in 'profiles','skills','companions') { $state.parents[$p] = Test-Path -LiteralPath (Join-Path $DshHome $p) }
     for ($i=0; $i -lt $targetRels.Count; $i++) {
         $rel=$targetRels[$i]; $src=Join-Rel $DshHome $rel; $exists=(Test-Path -LiteralPath $src) -or (Test-IsLink $src); $state.targets[$rel]=[ordered]@{existed=[bool]$exists}
-        if ($exists) { $dst=Join-Path $files $rel; $par=Split-Path $dst -Parent; $null=New-Item -ItemType Directory -Path $par -Force; Copy-Tree $src $dst; $entries=@(Get-KitTreeManifest $src); $state.entries[$rel]=$entries; $state.targets[$rel]['digest']=(Get-TreeDigest $entries) }
+        if ($exists) { $dst=Join-Path $files $rel; $par=Split-Path $dst -Parent; $null=New-Item -ItemType Directory -Path $par -Force; Copy-Tree $src $dst; $state.targets[$rel].rootMode=Get-EntryMode (Get-Item -LiteralPath $src -Force); $entries=@(Get-KitTreeManifest $src); $state.entries[$rel]=$entries; $state.targets[$rel]['digest']=(Get-TreeDigest $entries) }
     }
     $marker = Join-Path $DshHome '.env-kit.json'
     if (Test-Path -LiteralPath $marker -PathType Leaf) { $bytes=[IO.File]::ReadAllBytes($marker); [IO.File]::WriteAllBytes((Join-Path $dir 'marker.bin'),$bytes); $old=$null; try{$old=([Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json)}catch{}; $state.markerKind=$(if($old -and $old.version -eq '2.0.0'){'v2'}else{'official-v1'}); $state.markerSha256=(Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash.ToLowerInvariant() }
-    $json=$state|ConvertTo-Json -Depth 20; [IO.File]::WriteAllText((Join-Path $dir 'snapshot.json'),$json,(New-Object Text.UTF8Encoding($false))); return $dir
+    $json=$state|ConvertTo-Json -Depth 20; [IO.File]::WriteAllText((Join-Path $dir 'snapshot.json'),$json,(New-Object Text.UTF8Encoding($false))); $null=Test-KitSnapshot $dir; return $dir
 }
 function Test-KitSnapshot([string]$Path) {
     $full=Full-Path $Path; if (-not (Test-Path -LiteralPath (Join-Path $full 'snapshot.json') -PathType Leaf)) { throw "快照损坏：$full" }
+    if ((Test-IsLink $full) -or (Test-IsLink (Join-Path $full 'snapshot.json')) -or
+        (Test-IsLink (Join-Path $full 'marker.bin')) -or (Test-IsLink (Join-Path $full 'current-after'))) { throw '快照控制路径不能为链接。' }
     $s=Read-Json (Join-Path $full 'snapshot.json')
+    if ($s.format -ne 1 -or $s.markerKind -notin 'absent','official-v1','v2') { throw '无法识别快照格式。' }
     if ($s.markerKind -eq 'absent') { if (Test-Path -LiteralPath (Join-Path $full 'marker.bin')) { throw '快照 marker 状态不一致。' } } else { $mb=Join-Path $full 'marker.bin'; if (-not (Test-Path -LiteralPath $mb -PathType Leaf)) { throw '快照缺少 marker.bin。' }; if ((Get-FileHash -LiteralPath $mb -Algorithm SHA256).Hash.ToLowerInvariant() -ne $s.markerSha256) { throw '快照 marker.bin 校验失败。' } }
-    foreach ($prop in $s.entries.PSObject.Properties) { $rel=$prop.Name; $entries=@($prop.Value); $digest=Get-TreeDigest $entries; if ($s.targets.$rel.digest -and $s.targets.$rel.digest -ne $digest) { throw "快照树校验失败：$rel" }; foreach ($e in $entries) { if ($e.type -eq 'file') { $fp=Join-Path (Join-Path $full 'files') $rel; if($e.path){$fp=Join-Path $fp $e.path}; if (-not (Test-Path -LiteralPath $fp -PathType Leaf)) { throw "快照文件缺失：$rel/$($e.path)" }; if ((Get-FileHash -LiteralPath $fp -Algorithm SHA256).Hash.ToLowerInvariant() -ne $e.sha256) { throw "快照文件损坏：$rel/$($e.path)" } } }; if ($s.targets.$rel.digest -ne $digest) { throw "快照摘要缺失/不一致：$rel" } }
+    Assert-SnapshotTree $s (Join-Path $full 'files')
     return $true
 }
+function Assert-SnapshotTree($State,$Root) {
+    if (Test-IsLink $Root) { throw "快照根路径是链接：$Root" }
+    foreach ($rel in 'profiles/desktop','AGENTS.md','skills/anima-prompt','skills/qwen-prompt','skills/story','companions/whale-desktop') {
+        $target=$State.targets.$rel
+        $file=Join-Path $Root $rel
+        if (Test-IsLink (Split-Path $file -Parent)) { throw "快照父目录是链接：$rel" }
+        $item=Get-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+        if ($target.existed -isnot [bool] -or $target.existed -ne ($null -ne $item)) { throw "快照目标不符：$rel" }
+        if (!$target.existed) { continue }
+        if ((Test-Member $target 'rootMode') -and $target.rootMode -ne (Get-EntryMode $item)) { throw "权限不符：$rel" }
+        if ((Get-TreeDigest @($State.entries.$rel)) -ne $target.digest -or
+            (Get-TreeDigest @(Get-KitTreeManifest $file)) -ne $target.digest) { throw "快照树校验失败：$rel" }
+    }
+}
 function Restore-KitSnapshot([string]$DshHome,[string]$Path) {
-    $null=Test-KitSnapshot $Path; $s=Read-Json (Join-Path $Path 'snapshot.json'); $aside=Join-Path (Join-Path $Path 'current-after') ([guid]::NewGuid().ToString('N').Substring(0,8)); $null=New-Item -ItemType Directory -Path $aside -Force
+    $null=Test-KitSnapshot $Path
+    $s=Read-Json (Join-Path $Path 'snapshot.json')
+    $id=[guid]::NewGuid().ToString('N').Substring(0,8)
+    $aside=Join-Path $Path "current-after/$id"
+    $stage=Join-Path $DshHome ".kit-restore-$id"
     $rels=@('profiles/desktop','AGENTS.md','skills/anima-prompt','skills/qwen-prompt','skills/story','companions/whale-desktop')
-    foreach ($rel in $rels) { $live=Join-Rel $DshHome $rel; if ((Test-Path -LiteralPath $live) -or (Test-IsLink $live)) { $ap=Join-Path $aside $rel; $null=New-Item -ItemType Directory -Path (Split-Path $ap -Parent) -Force; Copy-Tree $live $ap -Move } }
-    foreach ($rel in $rels) { if ($s.targets.$rel.existed) { $src=Join-Path (Join-Path $Path 'files') $rel; $live=Join-Rel $DshHome $rel; $par=Split-Path $live -Parent; $null=New-Item -ItemType Directory -Path $par -Force; Copy-Tree $src $live } }
-    if ($script:KitIsMacOS) { foreach ($p in 'profiles','skills','companions') { $pd=Join-Path $DshHome $p; if (-not $s.parents.$p -and (Test-Path -LiteralPath $pd) -and -not (Get-ChildItem -LiteralPath $pd -Force | Select-Object -First 1)) { Remove-Item -LiteralPath $pd -Force } } }
+    $null=New-Item -ItemType Directory -Path $stage
+    try {
+        foreach ($rel in $rels) {
+            if ($s.targets.$rel.existed) { Copy-Tree (Join-Path $Path "files/$rel") (Join-Path $stage $rel) }
+        }
+        Assert-SnapshotTree $s $stage
+        foreach ($rel in $rels) {
+            $live=Join-Path $DshHome $rel
+            if ((Test-Path -LiteralPath $live) -or (Test-IsLink $live)) { Copy-Tree $live (Join-Path $aside $rel) -Move }
+            if ($s.targets.$rel.existed) { Copy-Tree (Join-Path $stage $rel) $live -Move }
+        }
+        foreach ($p in 'profiles','skills','companions') {
+            $pd=Join-Path $DshHome $p
+            if (!$s.parents.$p -and (Test-Path -LiteralPath $pd) -and !(Get-ChildItem -LiteralPath $pd -Force | Select-Object -First 1)) { Remove-Item -LiteralPath $pd -Force }
+        }
+    } finally { Remove-Tree $stage }
 }
 function Remove-RetiredKitPlugins([string]$ProfileDir,$Manifest) {
     if (-not (Test-Member $Manifest 'retiredPlugins')) { return $false }
@@ -299,4 +399,27 @@ function Test-KitInstalled([string]$DshHome,$Manifest,[string[]]$Components) {
         if ((Test-Member $package.dependencies $n) -or ($bundles -contains $n) -or (Test-Path -LiteralPath (Join-Path (Join-Path $profileDir 'node_modules') $n)) -or (Test-Path -LiteralPath (Join-Rel $profileDir ($r.lastSource -replace '^file:\./','')))) { throw "已退役插件仍有残留：$n" }
     }
     return $true
+}
+
+function Assert-DependencyRanges($Edges,[string]$DshExe) {
+    if (!$Edges.Count) { return }
+    $exe = Resolve-DshExe $DshExe
+    $base = Split-Path $exe -Parent
+    if ($script:KitIsMacOS) { $base = Split-Path $base -Parent }
+    $deps = Join-Path $base 'Resources/runtime/primary-runtime/dependencies'
+    $node = Join-Path $deps 'node/bin/node'
+    if ($script:KitIsWindows) {
+        $node = Join-Path $deps 'node/node.exe'
+        if (!(Test-Path -LiteralPath $node)) { $node = Join-Path $deps 'node/bin/node.exe' }
+    }
+    $semver = Join-Path $deps 'pnpm/dist/node_modules/semver'
+    $OutputEncoding = New-Object Text.UTF8Encoding($false)
+    ConvertTo-Json -InputObject $Edges -Compress | & $node (Join-Path $KitRoot 'scripts/semver.cjs') $semver
+    if ($LASTEXITCODE -ne 0) { throw '外部依赖版本冲突或无法校验，拒绝卸载。' }
+}
+
+function Assert-HomeBackup($DshHome,$Path) {
+    $base=Join-Path $DshHome 'env-kit-backups'
+    if (!$Path -or (Split-Path (Full-Path $Path) -Parent) -cne $base -or (Test-IsLink $base) -or (Test-IsLink $Path)) { throw "非法备份目录：$Path" }
+    $null=Test-KitSnapshot $Path
 }

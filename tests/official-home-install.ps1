@@ -30,14 +30,40 @@ try {
   Assert-That ($p.dependencies.'dsh-opencode-go') 'opencode pinned dep'
   Assert-That $m.lockState -eq 'matched' 'opencode matched lock'
   if($ElectronArchive){
+    $comp=Join-Path $H 'companions/whale-desktop'
+    $null=New-Item -ItemType Directory -Path $comp -Force
+    Set-Content (Join-Path $comp 'original.txt') 'user copy'
+    Set-Content (Join-Path $comp 'position.json') '{"x":1}'
     Run-Script 'Install-DSHKit.ps1' ($base + @('-WithPet','-ElectronArchive',$ElectronArchive))
     Run-Script 'Verify-DSHKit.ps1' @('-DshHome',$H)
     $m=Read-Json (Join-Path $H '.env-kit.json')
     Assert-That (($m.components -join ',') -eq 'core,opencode,pet') 'pet added'
     $el=Join-Path (Join-Path (Join-Path (Join-Path (Join-Path (Join-Path $H 'companions') 'whale-desktop') 'node_modules') 'electron') 'dist') 'Electron.app/Contents/MacOS/Electron'
     if($script:KitIsMacOS){ Assert-That (Test-Path -LiteralPath $el -PathType Leaf) 'electron installed' }
+    if ($script:KitIsMacOS) {
+      & /bin/chmod -x $el
+      Run-Script 'Verify-DSHKit.ps1' @('-DshHome',$H) 1
+      & /bin/chmod +x $el
+    }
+    $original=$m.companionState.originalBackup
+    Move-Item -LiteralPath $original -Destination "$original-away"
+    Run-Script 'Uninstall-DSHKit.ps1' @('-Components','pet','-DshHome',$H,'-Force') 1
+    Assert-That (Test-Path (Join-Path $comp 'node_modules/electron')) 'missing backup leaves pet intact'
+    Move-Item -LiteralPath "$original-away" -Destination $original
+    Set-Content (Join-Path $comp 'position.json') '{"x":2}'
     Run-Script 'Uninstall-DSHKit.ps1' @('-Components','pet','-DshHome',$H,'-Force')
     Run-Script 'Verify-DSHKit.ps1' @('-DshHome',$H)
+    Assert-That ((Get-Content (Join-Path $comp 'original.txt')) -eq 'user copy') 'original restored'
+    Assert-That ((Read-Json (Join-Path $comp 'position.json')).x -eq 1) 'original runtime restored'
+    $state=(Read-Json (Join-Path $H '.env-kit.json')).companionState
+    $saved=Join-Path $state.lastRuntimeBackup 'files/companions/whale-desktop/position.json'
+    $bytes=[IO.File]::ReadAllBytes($saved)
+    Set-Content $saved '{}'
+    Run-Script 'Install-DSHKit.ps1' ($base + @('-WithPet','-ElectronArchive',$ElectronArchive)) 1
+    Assert-That (Test-Path (Join-Path $comp 'original.txt')) 'corrupt runtime blocked'
+    [IO.File]::WriteAllBytes($saved,$bytes)
+    Run-Script 'Install-DSHKit.ps1' ($base + @('-WithPet','-ElectronArchive',$ElectronArchive))
+    Assert-That ((Read-Json (Join-Path $comp 'position.json')).x -eq 2) 'runtime survived reinstall'
   }
   Run-Script 'Rollback-DSHKit.ps1' @('-DshHome',$H,'-Force')
   Assert-That (-not (Test-Path -LiteralPath (Join-Path (Join-Path $H 'profiles') 'desktop'))) 'rollback removes profile'

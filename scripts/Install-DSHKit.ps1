@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$DshExe,[string]$DshHome,[string]$ElectronArchive,[string[]]$Components,
     [switch]$WithOpenCode,[switch]$WithPet,[switch]$WithVoiceNotify,[switch]$WithLocalLlm,[switch]$WithWindowsExtras,[switch]$SkipDesktopPet,
     [switch]$Force,[string]$TestFailpoint
@@ -61,6 +61,18 @@ try {
     }
     $final = @($manifest.components | Where-Object { ($already -contains $_.id) -or ($requested -contains $_.id) } | ForEach-Object { $_.id })
     $final = @(Get-SelectedComponents $platform $final $manifest)
+    $compPath=Join-Path $DshHome 'companions/whale-desktop'; $oldComp = $null; if ($oldMarker -and (Test-Member $oldMarker 'companionState')) { $oldComp=$oldMarker.companionState }
+    $touchComp = $needsPet -and (-not $oldComp -or -not $oldComp.installed -or $oldComp.sourceDigest -ne $manifest.companion.sourceDigest -or -not (Test-Path -LiteralPath $compPath))
+    $companionState=$oldComp
+    if ($touchComp) {
+        $liveExists=(Test-Path -LiteralPath $compPath) -or (Test-IsLink $compPath)
+        $runtimeSource=$null; $liveFp=$null; if($liveExists){ $liveFp=Get-TreeDigest @(Get-KitTreeManifest $compPath) }
+        $useLast = $false
+        if (-not $liveExists -and $oldComp -and $oldComp.lastRuntimeBackup) { $useLast=$true }
+        elseif ($liveExists -and $oldComp -and -not $oldComp.installed -and $oldComp.provenance -eq 'preexisting' -and $oldComp.lastRuntimeBackup -and $oldComp.restoredRuntimeFingerprint -and $liveFp -eq $oldComp.restoredRuntimeFingerprint) { $useLast=$true }
+        if ($useLast) { Assert-HomeBackup $DshHome $oldComp.lastRuntimeBackup; $runtimeSource=Join-Path $oldComp.lastRuntimeBackup 'files/companions/whale-desktop' } elseif ($liveExists) { $runtimeSource=$compPath }
+        if ($useLast -and !(Test-Path -LiteralPath $runtimeSource -PathType Container)) { throw '桌宠运行数据备份缺失' }
+    }
     $backup = New-KitSnapshot $DshHome
     $changed = $true
     if (-not $existing) { $existing = [pscustomobject]@{name='dsh-profile-desktop';private=$true;dependencies=[pscustomobject]@{};dsh=[pscustomobject]@{profile=[pscustomobject]@{bundles=@()}};dshEnvKit=$null} }
@@ -120,17 +132,8 @@ try {
     Write-Output '[3/4] 安装公共文件/桌宠……'
     $agents=Join-Path $DshHome 'AGENTS.md'; if (-not (Test-Path -LiteralPath $agents)) { Copy-Item -LiteralPath (Join-Path $stage 'AGENTS.md') -Destination $agents }
     foreach ($sn in 'anima-prompt','qwen-prompt','story') { $dst=Join-Path (Join-Path $DshHome 'skills') $sn; if (-not (Test-Path -LiteralPath $dst)) { $null=New-Item -ItemType Directory -Path (Split-Path $dst -Parent) -Force; Copy-Tree (Join-Path $stage ('skills/'+$sn)) $dst } }
-    $compPath=Join-Path $DshHome 'companions/whale-desktop'; $oldComp = $null; if ($oldMarker -and (Test-Member $oldMarker 'companionState')) { $oldComp=$oldMarker.companionState }
-    $touchComp = $needsPet -and (-not $oldComp -or -not $oldComp.installed -or $oldComp.sourceDigest -ne $manifest.companion.sourceDigest -or -not (Test-Path -LiteralPath $compPath))
-    $companionState=$oldComp
     if ($touchComp) {
         $stageComp=Join-Path $stage 'companions/whale-desktop'
-        $liveExists=(Test-Path -LiteralPath $compPath) -or (Test-IsLink $compPath)
-        $runtimeSource=$null; $liveFp=$null; if($liveExists){ $liveFp=Get-TreeDigest @(Get-KitTreeManifest $compPath) }
-        $useLast = $false
-        if (-not $liveExists -and $oldComp -and $oldComp.lastRuntimeBackup -and (Test-Path -LiteralPath $oldComp.lastRuntimeBackup)) { $useLast=$true }
-        elseif ($liveExists -and $oldComp -and -not $oldComp.installed -and $oldComp.provenance -eq 'preexisting' -and $oldComp.lastRuntimeBackup -and (Test-Path -LiteralPath $oldComp.lastRuntimeBackup) -and $oldComp.restoredRuntimeFingerprint -and $liveFp -eq $oldComp.restoredRuntimeFingerprint) { $useLast=$true }
-        if ($useLast) { $runtimeSource=Join-Path $oldComp.lastRuntimeBackup 'files/companions/whale-desktop' } elseif ($liveExists) { $runtimeSource=$compPath }
         if ($runtimeSource) { foreach ($r in 'user-data','integration.json','position.json') { $s=Join-Path $runtimeSource $r; if (Test-Path -LiteralPath $s) { Copy-Tree $s (Join-Path $stageComp $r) } } }
         if ($liveExists) { $prev=Join-Path (Join-Path $DshHome 'companions') ('.whale-desktop.previous-' + [guid]::NewGuid().ToString('N').Substring(0,8)); Copy-Tree $compPath $prev -Move; try { Copy-Tree $stageComp $compPath -Move } catch { Copy-Tree $prev $compPath -Move; throw }; Remove-Tree $prev }
         else { $null=New-Item -ItemType Directory -Path (Split-Path $compPath -Parent) -Force; Copy-Tree $stageComp $compPath -Move }

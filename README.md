@@ -53,6 +53,8 @@
 - `Uninstall` 只删除指定可选组件拥有的插件、bundle、归档；对安装前已有的 registry/scoped 插件尝试按 provenance 快照恢复。共享依赖按组件 `modules` 归属清理。
 - 安装为只增（已有旧版可选组件保留）；每次事务先创建 `env-kit-backups/<timestamp>-<guid>` 快照。原生 v2 `Rollback` 恢复到首次 v2 安装前受管树（profile、AGENTS.md、三项 skills、companion，含新建空父目录移除；`env-kit-backups` 保留）。从 v1.4 升级时 `originPolicy=pre-v2-upgrade`，只恢复到 **v2 升级前**，不虚称首次 v1 安装前。
 
+卸载前会检查外部插件的依赖及还原所需的原始备份。存在版本约束时使用官方 DSH 0.3.0-rc.2 自带的 Node 和 pnpm 内的 semver 7.8.5，无需全局安装 Node。运行时缺失、版本不匹配、依赖冲突或备份校验失败时会中止操作。请保留整个 `env-kit-backups` 目录，恢复时还需要临时空间来校验并重建文件树。
+
 ## 迁移与兼容
 
 - 从 v1.4 升级：自动清理 `dsh-computer-use-win` 的依赖、bundle、目录、旧 pin 与 lock 条目；旧 `dsh-voice-notify`/`dsh-local-llm-controller`/桌宠若原已安装会保留并纳入已装状态。

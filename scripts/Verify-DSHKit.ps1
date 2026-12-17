@@ -1,4 +1,4 @@
-param([string]$DshHome,[string]$DshExe)
+﻿param([string]$DshHome,[string]$DshExe)
 . "$PSScriptRoot\Common.ps1"
 trap { Write-Host ''; Write-Host $_.Exception.Message -ForegroundColor Red; exit 1 }
 $manifest=Read-Json (Join-Path $KitRoot 'manifest.json')
@@ -14,7 +14,10 @@ $null=Test-KitInstalled $DshHome $manifest @($marker.components)
 if (@($marker.components) -contains 'pet') {
     $einfo=$manifest.companion.electron.$($marker.platform); $exe=if($marker.platform -eq 'darwin-arm64'){Join-Path $DshHome 'companions/whale-desktop/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'}else{Join-Path $DshHome 'companions/whale-desktop/node_modules/electron/dist/electron.exe'}
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw '桌宠 Electron 运行组件缺失，请重新运行安装。' }
-    if ($marker.platform -eq 'darwin-arm64' -and -not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw '桌宠 Electron 不可执行。' }
+    if ($marker.platform -eq 'darwin-arm64') {
+        & /bin/test -x $exe
+        if ($LASTEXITCODE -ne 0) { throw '桌宠 Electron 不可执行。' }
+    }
 }
 Write-Output "检查通过：官方 DSH $($manifest.hostVersion) + 组件 $($marker.components -join ', ')；插件 $(@($marker.installedPlugins).Count) 个；平台 $($marker.platform)。"
 if ($marker.lockState -eq 'needs-regeneration') { Write-Output '提示：存在 kit 外第三方依赖，活动 pnpm-lock.yaml 已暂不保留（needs-regeneration）；请让 DSH 插件管理器 / pnpm 重建一次。' }
