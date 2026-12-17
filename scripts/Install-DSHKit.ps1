@@ -30,7 +30,6 @@ if ($needsPet) {
     } else { $electronPath = Full-Path $ElectronArchive }
     Assert-Hash $electronPath $einfo.sha256
 }
-if ($DshHome.Length -gt 100 -and -not $script:KitIsMacOS) { throw 'DSH 数据目录路径太长。' }
 $null = New-Item -ItemType Directory -Path $DshHome -Force
 $lockPath = Join-Path $DshHome '.env-kit.lock'
 try { $lockStream = [IO.File]::Open($lockPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None) } catch { throw '另一个套件事务正在运行（.env-kit.lock 已存在）。' }
@@ -73,6 +72,13 @@ try {
         if ($useLast) { Assert-HomeBackup $DshHome $oldComp.lastRuntimeBackup; $runtimeSource=Join-Path $oldComp.lastRuntimeBackup 'files/companions/whale-desktop' } elseif ($liveExists) { $runtimeSource=$compPath }
         if ($useLast -and !(Test-Path -LiteralPath $runtimeSource -PathType Container)) { throw '桌宠运行数据备份缺失' }
     }
+    $finalPlugins = @(Get-ComponentPlugins $manifest $final); $finalNames = @($finalPlugins | ForEach-Object { $_.name }); $finalModules = @(Get-ComponentModules $manifest $final)
+    if ($script:KitIsWindows) {
+        $packages = @{}
+        foreach ($name in ($finalNames + $finalModules)) { $packages[$name] = $true }
+        Assert-WindowsArchiveBudget $DshHome $archive $packages $touchComp
+        if ($needsPet) { Assert-WindowsArchiveBudget $DshHome $electronPath $packages $true -Electron }
+    }
     $backup = New-KitSnapshot $DshHome
     $changed = $true
     if (-not $existing) { $existing = [pscustomobject]@{name='dsh-profile-desktop';private=$true;dependencies=[pscustomobject]@{};dsh=[pscustomobject]@{profile=[pscustomobject]@{bundles=@()}};dshEnvKit=$null} }
@@ -82,7 +88,6 @@ try {
     if (-not (Test-Path -LiteralPath $profileDir)) { $null = New-Item -ItemType Directory -Path $profileDir -Force }
     if (-not (Test-Path -LiteralPath $packagePath)) { Write-Json $packagePath $existing }
     $existing = Read-Json $packagePath
-    $finalPlugins = @(Get-ComponentPlugins $manifest $final); $finalNames = @($finalPlugins | ForEach-Object { $_.name }); $finalModules = @(Get-ComponentModules $manifest $final)
     $oldMod = @{}; if ($oldMarker -and (Test-Member $oldMarker 'moduleProvenance')) { foreach ($prop in $oldMarker.moduleProvenance.PSObject.Properties) { $oldMod[$prop.Name]=$prop.Value } }
     $oldPlug = @{}; if ($oldMarker -and (Test-Member $oldMarker 'pluginProvenance')) { foreach ($prop in $oldMarker.pluginProvenance.PSObject.Properties) { $oldPlug[$prop.Name]=$prop.Value } }
     $oldDeps = @{}; if ($existing.dependencies) { foreach ($prop in $existing.dependencies.PSObject.Properties) { $oldDeps[$prop.Name]=$prop.Value } }
@@ -149,7 +154,7 @@ try {
     }
     if ($TestFailpoint -eq 'AfterProfileCopy') { throw 'TestFailpoint: AfterProfileCopy' }
     $null=Reset-PackageManagerState $DshHome
-    $existing.dshEnvKit=[ordered]@{version=$manifest.version;source='https://github.com/SparklingAstronaut/dsh-env-kit';platform=$platform;components=$final;installedPlugins=$finalNames}
+    Set-Member $existing dshEnvKit ([ordered]@{version=$manifest.version;source='https://github.com/SparklingAstronaut/dsh-env-kit';platform=$platform;components=$final;installedPlugins=$finalNames})
     Write-Json $packagePath $existing
     $marker=[ordered]@{version=$manifest.version;layout='official-home';payloadSha256=$manifest.payload.sha256;platform=$platform;components=$final;installedPlugins=$finalNames;pluginProvenance=$pluginProv;moduleProvenance=$modProv;companionState=$companionState;lockState=$lockState;backup=$backup;originBackup=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originBackup}else{$backup});originPolicy=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originPolicy}elseif($legacy){'pre-v2-upgrade'}else{'first-v2-install'});originHadProfile=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originHadProfile}else{$hadProfileBefore});hadProfile=$hadProfileBefore;desktopPet=($final -contains 'pet');dshExe=$DshExe;installedUtc=[DateTime]::UtcNow.ToString('o')}
     Write-Json $markerPath $marker

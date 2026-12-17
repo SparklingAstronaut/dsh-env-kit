@@ -1,9 +1,9 @@
 param([string]$Pwsh)
-if (-not $Pwsh) { $exe = if ($env:OS -eq 'Windows_NT') { 'powershell.exe' } else { 'pwsh' }; $Pwsh = Join-Path $PSHOME $exe }
+if (-not $Pwsh) { $exe = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'powershell.exe' } elseif ($env:OS -eq 'Windows_NT') { 'pwsh.exe' } else { 'pwsh' }; $Pwsh = Join-Path $PSHOME $exe }
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/../scripts/Common.ps1"
 $manifest=Read-Json (Join-Path $KitRoot 'manifest.json')
-function Assert-That($Condition,[string]$Message){ if(-not $Condition){ throw "FAIL: $Message" } }
+function Assert-That($Condition,[string]$Message){ if ($args.Count) { throw "Unexpected assertion arguments: $args" }; if(-not $Condition){ throw "FAIL: $Message" } }
 $core=@(Get-SelectedComponents 'darwin-arm64' @() $manifest)
 Assert-That (($core -join ',') -eq 'core') 'default selection is core'
 Assert-That (((Get-SelectedComponents 'darwin-arm64' @() $manifest -WithPet) -join ',') -eq 'core,pet') 'WithPet selection'
@@ -27,6 +27,59 @@ if ($script:KitIsWindows) {
     Set-Content (Join-Path $external.FullName 'keep') 'sentinel'
     $null=New-Item -ItemType Junction -Path (Join-Path $desktop 'junction') -Target $external.FullName
 }
+# The same ASAR reader runs under Desktop and Core without a DSH install.
+$asar=Join-Path $work 'sample.asar'
+$package=[Text.Encoding]::UTF8.GetBytes('{"version":"0.3.0-rc.2"}')
+$json='{"files":{"package.json":{"size":'+$package.Length+',"offset":"3"}}}'
+$header=[Text.Encoding]::UTF8.GetBytes($json)
+$padding=(4 - ($header.Length % 4)) % 4
+$writer=New-Object IO.BinaryWriter([IO.File]::Create($asar))
+try {
+    $writer.Write([int]4)
+    $writer.Write([int](8+$header.Length+$padding))
+    $writer.Write([int](4+$header.Length+$padding))
+    $writer.Write([int]$header.Length)
+    $writer.Write($header)
+    $writer.Write([byte[]]::new($padding+3))
+    $writer.Write($package)
+} finally { $writer.Dispose() }
+Assert-That ((Get-AsarVersion $asar) -eq '0.3.0-rc.2') 'ASAR UTF-8 package and offset'
+function Assert-Rejected([scriptblock]$Action,[string]$Pattern) {
+    try { $null = & $Action } catch {
+        if ($_.Exception.Message -match $Pattern) { return }
+        throw
+    }
+    throw "Expected rejection: $Pattern"
+}
+Assert-Rejected { Assert-That 'created' -eq 'overwritten' 'invalid comparison' } 'Unexpected assertion arguments'
+Assert-Rejected { Assert-That ('created' -eq 'overwritten') 'wrong provenance' } 'FAIL: wrong provenance'
+$previousProfile=$env:USERPROFILE
+try {
+    $env:USERPROFILE=$work
+    Assert-Rejected { Assert-KitHomeSafe $work.ToUpperInvariant() } 'DSH'
+    Assert-Rejected { Assert-KitHomeSafe (Join-Path $work '.') } 'DSH'
+    Assert-Rejected { Assert-KitHomeSafe $HOME } 'DSH'
+    $null=Assert-KitHomeSafe $fakeHome
+} finally { $env:USERPROFILE=$previousProfile }
+
+# Exercise Windows limits on all runners, using the real shared archive.
+$zip=Join-Path $KitRoot $manifest.payload.file
+$packages=@{}
+foreach ($module in (Get-ComponentModules $manifest @('core'))) { $packages[$module]=$true }
+foreach ($plugin in (Get-ComponentPlugins $manifest @('core'))) { $packages[$plugin.name]=$true }
+Assert-WindowsArchiveBudget ('x'*39) $zip $packages $false
+$packages['@smithy/core']=$true
+Assert-WindowsArchiveBudget ('x'*38) $zip $packages $false
+Assert-Rejected { Assert-WindowsArchiveBudget ('x'*39) $zip $packages $false } 'MAX_PATH: 260 > 259'
+Assert-Rejected { Assert-WindowsArchiveBudget ('x'*66) $zip $packages $false -Electron } 'MAX_PATH'
+Assert-WindowsPathBudget '' ('d'*247) $true
+Assert-Rejected { Assert-WindowsPathBudget '' ('d'*248) $true } 'MAX_PATH'
+Assert-WindowsTreeBudget ('x'*38) $fakeHome
+$extraFile=Join-Path $desktop ('u'*100)
+Set-Content -LiteralPath $extraFile 'user file'
+Assert-Rejected { Assert-WindowsTreeBudget ('x'*80) $fakeHome } 'MAX_PATH'
+Remove-Item -LiteralPath $extraFile
+Assert-That (!(Test-Path (Join-Path $fakeHome 'env-kit-backups'))) 'preflight created no backup'
 $snap=New-KitSnapshot $fakeHome
 Assert-That (Test-KitSnapshot $snap) 'new snapshot validates'
 $before=Get-KitTreeManifest $desktop
@@ -68,7 +121,7 @@ Assert-That (Test-KitSnapshot $snap) 'clean fixture before hash test'
 $target=Join-Path $snap 'files/profiles/desktop/a.txt'; Add-Content -LiteralPath $target -Value 'x'
 $rejected=$false; try { Test-KitSnapshot $snap | Out-Null } catch { $rejected=$true }; Assert-That $rejected 'tampered snapshot rejected'
 # Confirm failed rollback puts both the tree and marker back.
-if ($script:KitIsMacOS -and $IsMacOS -and [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [Runtime.InteropServices.Architecture]::Arm64) {
+if ($script:KitIsWindows -or ($script:KitIsMacOS -and $IsMacOS -and [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [Runtime.InteropServices.Architecture]::Arm64)) {
     $fakeHome=Get-CanonicalKitHome $fakeHome
     $origin=New-KitSnapshot $fakeHome
     $marker=Join-Path $fakeHome '.env-kit.json'
@@ -79,6 +132,14 @@ if ($script:KitIsMacOS -and $IsMacOS -and [Runtime.InteropServices.RuntimeInform
     Assert-That ($LASTEXITCODE -eq 1 -and ($report -join ' ') -match 'RollbackAfterTreeBeforeMarker') 'rollback reached failure after swap'
     Assert-That ((Get-Content (Join-Path $desktop 'new.txt')) -eq 'unsaved') 'rollback undo restores data'
     Assert-That ([IO.File]::ReadAllText($marker) -ceq $bytes) 'rollback undo restores marker'
+    Assert-That (!(Test-Path (Join-Path $fakeHome '.env-kit.lock'))) 'rollback releases lock'
+    if ($script:KitIsWindows) {
+        Assert-That (Test-IsLink (Join-Path $desktop 'junction')) 'junction restored after rollback failure'
+        Assert-That ((Get-Content (Join-Path $external.FullName 'keep')) -eq 'sentinel') 'junction target preserved'
+    }
+    Write-Output 'PASS: rollback fault injection restored tree and marker.'
 }
 Remove-Tree $work
 Write-Output 'PASS: v2 selection, module keys, snapshot roundtrip/tamper checks.'
+# Do not propagate the expected rollback subprocess failure to CI.
+exit 0

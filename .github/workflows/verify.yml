@@ -28,6 +28,9 @@ jobs:
         run: |
           Get-ChildItem scripts/*.ps1 | ForEach-Object { $e=$null; [System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$null,[ref]$e) | Out-Null; if($e.Count){ throw "$($_.Name): $($e[0].Message)" } }
           ./tests/v2-pure.ps1
+      - name: Windows PowerShell 7 ASAR, path and rollback tests
+        shell: pwsh
+        run: ./tests/v2-pure.ps1
       - name: Retired voice migration test
         shell: powershell
         run: ./tests/voice-migration.ps1

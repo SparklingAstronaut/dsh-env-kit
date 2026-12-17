@@ -16,6 +16,8 @@
 
 ## 安装（Windows PowerShell 5.1/7）
 
+请使用专用的 DSH 数据目录。安装器拒绝用户主目录、盘符根目录和常用系统目录。Windows 会根据完整解压路径、实际选中的包、受管文件树及回滚目录检查路径长度，按文件 259、目录 247 个字符保守预留。若出现 `MAX_PATH`，请按报错缩短路径。当前含 OpenCode 的安装仅共享包就要求数据目录不超过 38 个字符，已有文件或桌宠还可能进一步限制长度。
+
 先完全退出 DeepSeek Harness，再双击 `Install.cmd`（默认只装 core）。可选组件用参数：
 
 ```powershell
@@ -73,5 +75,7 @@ python3 tests/audit.py
 本机已验证（macOS、PowerShell 7.7.1、官方 DSH 0.3.0-rc.2）：
 - `tests/audit.py` 通过；官方 Host 隔离 RPC 冒烟：core-only 11 bundle / core+opencode 12 bundle 的所有声明 rows active，0 failed；
 - 临时 `DSH_HOME` 下公开脚本真实跑通：fresh core-only、增量 core+opencode、增量 core+pet（官方 Electron 45.1.0 mac 归档 sha 匹配、内部 symlink 保留）、重复安装幂等、Verify、卸载 opencode/pet、重装 pet、Rollback 回首次前空状态。
+
+Windows 上请分别使用 Windows PowerShell 5.1 和 PowerShell 7 运行 `tests/v2-pure.ps1`，覆盖 ASAR、路径预算、Junction 及回滚故障注入。运行两个完整集成测试时若临时目录过长，可将 `$env:DSH_KIT_TEST_ROOT` 设为短且可写的绝对目录，脚本会在其中创建独立的随机测试目录。
 
 **尚未完成/未宣称：** Windows 实机未跑；完整 EGM 故障注入矩阵与 CI 自动化（目前 workflow 只跑 static/pure）尚未全部完成；`tests/official-home-install.ps1`、`tests/v2-provenance.ps1` 需要装有官方 DSH 的机器手动执行。

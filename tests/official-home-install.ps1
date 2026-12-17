@@ -1,13 +1,18 @@
 param([string]$DshExe,[string]$ElectronArchive,[string]$Pwsh)
-if (-not $Pwsh) { $exe = if ($env:OS -eq 'Windows_NT') { 'powershell.exe' } else { 'pwsh' }; $Pwsh = Join-Path $PSHOME $exe }
+if (-not $Pwsh) { $exe = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'powershell.exe' } elseif ($env:OS -eq 'Windows_NT') { 'pwsh.exe' } else { 'pwsh' }; $Pwsh = Join-Path $PSHOME $exe }
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/../scripts/Common.ps1"
 $manifest=Read-Json (Join-Path $KitRoot 'manifest.json')
 if(-not $DshExe){ $DshExe=Resolve-DshExe $null }
-function Assert-That($Condition,[string]$Message){ if(-not $Condition){ throw "FAIL: $Message" } }
+function Assert-That($Condition,[string]$Message){ if ($args.Count) { throw "Unexpected assertion arguments: $args" }; if(-not $Condition){ throw "FAIL: $Message" } }
 function Run-Script([string]$Script,[string[]]$Arguments,[int]$Expected=0){ & $Pwsh -NoProfile -File (Join-Path $KitRoot ('scripts/'+$Script)) @Arguments; $ec=$LASTEXITCODE; if($ec -ne $Expected){ throw "FAIL: $Script exit=$ec expected=$Expected" } }
 $root = if($script:KitIsMacOS){'/private/tmp'}else{Join-Path ([IO.Path]::GetTempPath()) ''}
-$H=Join-Path $root ('dsh-v2-lifecycl-'+[guid]::NewGuid().ToString('N').Substring(0,8))
+$fixturePrefix='dsh-v2-lifecycl-'
+if ($script:KitIsWindows) {
+    if ($env:DSH_KIT_TEST_ROOT) { $root=Full-Path $env:DSH_KIT_TEST_ROOT }
+    $fixturePrefix='k-'
+}
+$H=Join-Path $root ($fixturePrefix+[guid]::NewGuid().ToString('N').Substring(0,8))
 $null=New-Item -ItemType Directory -Path $H -Force
 try {
   $base=@('-DshHome',$H,'-DshExe',$DshExe,'-Force')
@@ -19,7 +24,7 @@ try {
   Assert-That (@($p.dependencies.PSObject.Properties).Count -eq 11) 'core deps 11'
   Assert-That (-not (Test-Path (Join-Path (Join-Path $H 'companions') 'whale-desktop'))) 'no pet by default'
   Assert-That (-not (Test-Path -LiteralPath (Join-Path (Join-Path (Join-Path (Join-Path $H 'profiles') 'desktop') 'node_modules') 'undici'))) 'no opencode-only dep in core'
-  Assert-That $m.lockState -eq 'matched' 'core matched lock'
+  Assert-That ($m.lockState -eq 'matched') 'core matched lock'
   $before=(Read-Json (Join-Path $H '.env-kit.json')).installedUtc
   Run-Script 'Install-DSHKit.ps1' $base
   Assert-That ((Read-Json (Join-Path $H '.env-kit.json')).installedUtc -eq $before) 'repeat install is no-op'
@@ -28,7 +33,7 @@ try {
   $m=Read-Json (Join-Path $H '.env-kit.json'); $p=Read-Json (Join-Path (Join-Path (Join-Path $H 'profiles') 'desktop') 'package.json')
   Assert-That (($m.components -join ',') -eq 'core,opencode') 'opencode added'
   Assert-That ($p.dependencies.'dsh-opencode-go') 'opencode pinned dep'
-  Assert-That $m.lockState -eq 'matched' 'opencode matched lock'
+  Assert-That ($m.lockState -eq 'matched') 'opencode matched lock'
   if($ElectronArchive){
     $comp=Join-Path $H 'companions/whale-desktop'
     $null=New-Item -ItemType Directory -Path $comp -Force
@@ -39,7 +44,8 @@ try {
     $m=Read-Json (Join-Path $H '.env-kit.json')
     Assert-That (($m.components -join ',') -eq 'core,opencode,pet') 'pet added'
     $el=Join-Path (Join-Path (Join-Path (Join-Path (Join-Path (Join-Path $H 'companions') 'whale-desktop') 'node_modules') 'electron') 'dist') 'Electron.app/Contents/MacOS/Electron'
-    if($script:KitIsMacOS){ Assert-That (Test-Path -LiteralPath $el -PathType Leaf) 'electron installed' }
+    if ($script:KitIsWindows) { $el=Join-Path $comp 'node_modules/electron/dist/electron.exe' }
+    Assert-That (Test-Path -LiteralPath $el -PathType Leaf) 'electron installed'
     if ($script:KitIsMacOS) {
       & /bin/chmod -x $el
       Run-Script 'Verify-DSHKit.ps1' @('-DshHome',$H) 1

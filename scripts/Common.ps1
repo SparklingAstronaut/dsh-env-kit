@@ -7,15 +7,17 @@ $script:KitIsMacOS = -not $script:KitIsWindows -and ([Environment]::OSVersion.Pl
 function Read-Json([string]$Path) { Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json }
 function Write-Json([string]$Path,$Value) { $text = $Value | ConvertTo-Json -Depth 40; [IO.File]::WriteAllText($Path,$text,(New-Object Text.UTF8Encoding($false))) }
 function Read-JsonMap([string]$Path) {
+    ConvertFrom-KitJsonMap ([IO.File]::ReadAllText($Path))
+}
+function ConvertFrom-KitJsonMap([string]$Raw) {
     if ($PSVersionTable.PSEdition -eq 'Desktop') {
         Add-Type -AssemblyName System.Web.Extensions
         $s = New-Object Web.Script.Serialization.JavaScriptSerializer
         $s.MaxJsonLength = [int]::MaxValue
-        $raw = [IO.File]::ReadAllText($Path)
+        $s.RecursionLimit = 500
         return ,$s.DeserializeObject($raw)
     }
-    $h = @{}; $o = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
-    return $o
+    return (ConvertFrom-Json -InputObject $Raw -AsHashtable)
 }
 function Full-Path([string]$Path) {
     if ([string]::IsNullOrWhiteSpace($Path) -or -not [IO.Path]::IsPathRooted($Path)) { throw '请使用绝对路径。' }
@@ -48,10 +50,13 @@ function Assert-KitHomeSafe([string]$HomeDir) {
     $root = [IO.Path]::GetPathRoot($full).TrimEnd('\','/')
     $base = $root.TrimEnd('\','/')
     if (-not $full -or $full -eq $base) { throw '拒绝根目录作为 DSH 数据目录。' }
-    if ($script:KitIsWindows) {
-        if ($full.Length -gt 100) { throw 'DSH 数据目录路径太长，Windows 可能放不下插件文件。' }
-        if ($full.Length -gt 66) { throw 'DSH 数据目录路径过长（需为备份/恢复预留 Windows MAX_PATH 预算）；请使用更短路径。' }
-    } elseif ($full -eq $HOME -or $full -eq (Join-Path $HOME '.dsh')) { if ($full -eq $HOME) { throw '拒绝家目录作为 DSH 数据目录。' } }
+    foreach ($protected in @($HOME,$env:USERPROFILE,$env:SystemRoot,$env:ProgramFiles,${env:ProgramFiles(x86)},$env:ProgramData)) {
+        if (!$protected -or ![IO.Path]::IsPathRooted($protected)) { continue }
+        $candidate = Full-Path $protected
+        if ($full -eq $candidate -or ($script:KitIsMacOS -and $full -eq (Get-CanonicalKitHome $protected))) {
+            throw '拒绝用户主目录或系统目录作为 DSH 数据目录。'
+        }
+    }
     foreach ($rel in 'env-kit-backups','.env-kit.json','profiles','skills','companions','profiles/desktop',
         'profiles/desktop/package.json','profiles/desktop/node_modules','profiles/desktop/pinned-packages',
         'profiles/desktop/cordis.patch.yml','profiles/desktop/pnpm-lock.yaml') {
@@ -103,14 +108,15 @@ function Get-HostVersion([string]$DshExe) {
     }
     $asar = Join-Path (Join-Path (Split-Path $DshExe -Parent) 'resources') 'app.asar'
     if (-not (Test-Path -LiteralPath $asar -PathType Leaf)) { throw "找不到 $asar" }
+    return Get-AsarVersion $asar
+}
+function Get-AsarVersion([string]$Asar) {
     $reader = New-Object IO.BinaryReader([IO.File]::OpenRead($asar))
     try {
         $null = $reader.ReadUInt32(); $headerSize = $reader.ReadUInt32(); $null = $reader.ReadUInt32(); $jsonSize = $reader.ReadUInt32()
         $json = [Text.Encoding]::UTF8.GetString($reader.ReadBytes($jsonSize))
-        Add-Type -AssemblyName System.Web.Extensions
-        $serializer = New-Object Web.Script.Serialization.JavaScriptSerializer
-        $serializer.MaxJsonLength = [int]::MaxValue; $serializer.RecursionLimit = 500
-        $entry = $serializer.DeserializeObject($json)['files']['package.json']
+        $header = ConvertFrom-KitJsonMap $json
+        $entry = $header['files']['package.json']
         $null = $reader.BaseStream.Seek((8 + [long]$headerSize + [long]$entry['offset']), [IO.SeekOrigin]::Begin)
         $package = [Text.Encoding]::UTF8.GetString($reader.ReadBytes([int]$entry['size'])) | ConvertFrom-Json
         return $package.version
@@ -274,12 +280,61 @@ function Get-KitTreeManifest([string]$Path) {
     return @($result | Sort-Object { $_.path })
 }
 function Get-TreeDigest($Entries) { $j = ($Entries | ForEach-Object { $_ | ConvertTo-Json -Compress }) -join "`n"; $sha=[Security.Cryptography.SHA256]::Create(); $h=$sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($j)); ([BitConverter]::ToString($h)).Replace('-','').ToLowerInvariant() }
+$script:KitTargets = @('profiles/desktop','AGENTS.md','skills/anima-prompt','skills/qwen-prompt','skills/story','companions/whale-desktop')
+
+# The rollback aside is deeper than files/, .kit-restore-*, and the live tree.
+function Get-WindowsAsidePrefix([string]$DshHome) {
+    return "$DshHome/env-kit-backups/00000000-000000-000000000000/current-after/00000000/"
+}
+function Assert-WindowsPathBudget([string]$Prefix,[string]$Relative,[bool]$Directory) {
+    $limit = if ($Directory) { 247 } else { 259 }
+    $length = $Prefix.Length + $Relative.Length
+    if ($length -gt $limit) {
+        throw "Windows MAX_PATH: $length > $limit ($Prefix$Relative)。请缩短 DSH 数据目录或文件路径。"
+    }
+}
+function Assert-WindowsTreeBudget([string]$DshHome,[string]$Source) {
+    $prefix = Get-WindowsAsidePrefix $DshHome
+    foreach ($rel in $script:KitTargets) {
+        Assert-WindowsPathBudget $prefix $rel $true
+        $path = Join-Path $Source $rel
+        if (!(Test-Path -LiteralPath $path -PathType Container) -or (Test-IsLink $path)) { continue }
+        foreach ($item in (Get-ChildrenNoFollow $path)) {
+            $relative = $rel + '/' + $item.FullName.Substring($path.Length + 1)
+            Assert-WindowsPathBudget $prefix $relative $item.PSIsContainer
+        }
+    }
+}
+function Assert-WindowsArchiveBudget([string]$DshHome,[string]$Archive,$Packages,[bool]$Pet,[switch]$Electron) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $stage = "$DshHome/.kit-stage-00000000/"
+    $aside = Get-WindowsAsidePrefix $DshHome
+    $zip = [IO.Compression.ZipFile]::OpenRead($Archive)
+    try {
+        foreach ($entry in $zip.Entries) {
+            $rel = $entry.FullName.Replace('\','/')
+            $dir = $rel.EndsWith('/')
+            $rel = $rel.TrimEnd('/')
+            if ($Electron) { $rel = 'companions/whale-desktop/node_modules/electron/dist/' + $rel }
+            # The entire ZIP is staged, even for a core-only installation.
+            $prefix = $aside
+            if (!$Electron) {
+                if ($rel -match '^profiles/desktop/node_modules/((?:@[^/]+/)?[^/]+)(?:/|$)' -and !$Packages.ContainsKey($Matches[1])) { $prefix = $stage }
+                if (($rel -like 'companions/*' -and !$Pet) -or $rel -like 'profiles/desktop/locks/*') { $prefix = $stage }
+            }
+            Assert-WindowsPathBudget $prefix $rel $dir
+            # ZIP archives need not contain explicit directory entries.
+            $slash = $rel.LastIndexOf('/')
+            if (!$dir -and $slash -gt 0) { Assert-WindowsPathBudget $prefix $rel.Substring(0,$slash) $true }
+        }
+    } finally { $zip.Dispose() }
+}
 function New-KitSnapshot([string]$DshHome) {
+    if ($script:KitIsWindows) { Assert-WindowsTreeBudget $DshHome $DshHome }
     $root = Join-Path $DshHome 'env-kit-backups'; $stamp = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0,12); $dir = Join-Path $root $stamp
     $null = New-Item -ItemType Directory -Path $dir -Force
     $files = Join-Path $dir 'files'
-    $targets = @((Join-Path (Join-Path 'profiles' 'desktop') ''),'AGENTS.md', (Join-Path (Join-Path 'skills' 'anima-prompt') ''),(Join-Path (Join-Path 'skills' 'qwen-prompt') ''),(Join-Path (Join-Path 'skills' 'story') ''), (Join-Path (Join-Path 'companions' 'whale-desktop') ''))
-    $targetRels = @('profiles/desktop','AGENTS.md','skills/anima-prompt','skills/qwen-prompt','skills/story','companions/whale-desktop')
+    $targetRels = $script:KitTargets
     $state = [ordered]@{format=1;id=$stamp;targets=[ordered]@{};parents=[ordered]@{};entries=[ordered]@{};markerKind='absent';markerSha256=$null}
     foreach ($p in 'profiles','skills','companions') { $state.parents[$p] = Test-Path -LiteralPath (Join-Path $DshHome $p) }
     for ($i=0; $i -lt $targetRels.Count; $i++) {
@@ -302,7 +357,7 @@ function Test-KitSnapshot([string]$Path) {
 }
 function Assert-SnapshotTree($State,$Root) {
     if (Test-IsLink $Root) { throw "快照根路径是链接：$Root" }
-    foreach ($rel in 'profiles/desktop','AGENTS.md','skills/anima-prompt','skills/qwen-prompt','skills/story','companions/whale-desktop') {
+    foreach ($rel in $script:KitTargets) {
         $target=$State.targets.$rel
         $file=Join-Path $Root $rel
         if (Test-IsLink (Split-Path $file -Parent)) { throw "快照父目录是链接：$rel" }
@@ -320,7 +375,7 @@ function Restore-KitSnapshot([string]$DshHome,[string]$Path) {
     $id=[guid]::NewGuid().ToString('N').Substring(0,8)
     $aside=Join-Path $Path "current-after/$id"
     $stage=Join-Path $DshHome ".kit-restore-$id"
-    $rels=@('profiles/desktop','AGENTS.md','skills/anima-prompt','skills/qwen-prompt','skills/story','companions/whale-desktop')
+    $rels=$script:KitTargets
     $null=New-Item -ItemType Directory -Path $stage
     try {
         foreach ($rel in $rels) {
@@ -422,4 +477,5 @@ function Assert-HomeBackup($DshHome,$Path) {
     $base=Join-Path $DshHome 'env-kit-backups'
     if (!$Path -or (Split-Path (Full-Path $Path) -Parent) -cne $base -or (Test-IsLink $base) -or (Test-IsLink $Path)) { throw "非法备份目录：$Path" }
     $null=Test-KitSnapshot $Path
+    if ($script:KitIsWindows) { Assert-WindowsTreeBudget $DshHome (Join-Path $Path 'files') }
 }
