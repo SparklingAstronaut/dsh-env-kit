@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$DshExe,[string]$DshHome,[string]$ElectronArchive,[string[]]$Components,
     [switch]$WithOpenCode,[switch]$WithWarmCollab,[switch]$WithPet,[switch]$WithVoiceNotify,[switch]$WithLocalLlm,[switch]$WithWindowsExtras,[switch]$SkipDesktopPet,
     [switch]$Force,[string]$TestFailpoint
