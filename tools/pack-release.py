@@ -15,7 +15,7 @@ manifest=json.loads((root/'manifest.json').read_text('utf-8'))
 if args.electron_archive:
  if hashlib.sha256(args.electron_archive.read_bytes()).hexdigest()!=electron['sha256']:
   raise SystemExit('Electron archive checksum mismatch; no release produced.')
-allowed={'README.md','LICENSE','manifest.json','payload-files.json','third-party.json','THIRD_PARTY_NOTICES.md',
+allowed={'CHANGELOG.md','README.md','LICENSE','manifest.json','payload-files.json','third-party.json','THIRD_PARTY_NOTICES.md',
          'CHECKSUMS.sha256','.gitignore','Install.cmd','Install.command','.github','scripts','tests','tools','docs','vendor'}
 unexpected={p.name for p in root.iterdir()}-allowed-{'.git'}
 if unexpected:raise SystemExit('Review unexpected root entries before packaging: '+repr(sorted(unexpected)))

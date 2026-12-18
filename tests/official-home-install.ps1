@@ -51,6 +51,26 @@ try {
       Run-Script 'Verify-DSHKit.ps1' @('-DshHome',$H) 1
       & /bin/chmod +x $el
     }
+    $markerPath=Join-Path $H '.env-kit.json'
+    $savedMarker=[IO.File]::ReadAllBytes($markerPath)
+    foreach ($case in 'missing','null','installed','sourceDigest','provenance','desktopPet','originalBackup') {
+      $bad=Read-Json $markerPath
+      switch ($case) {
+        'missing' { $bad.PSObject.Properties.Remove('companionState') }
+        'null' { $bad.companionState=$null }
+        'installed' { $bad.companionState.installed=$false }
+        'sourceDigest' { $bad.companionState.sourceDigest='invalid' }
+        'provenance' { $bad.companionState.provenance='unknown' }
+        'desktopPet' { $bad.desktopPet=$false }
+        'originalBackup' { $bad.companionState.originalBackup=$null }
+      }
+      try {
+        Write-Json $markerPath $bad
+        Run-Script 'Verify-DSHKit.ps1' @('-DshHome',$H) 1
+        if ($case -eq 'null') { Run-Script 'Install-DSHKit.ps1' $base 1 }
+      } finally { [IO.File]::WriteAllBytes($markerPath,$savedMarker) }
+    }
+    Write-Output 'PASS: Verify rejects inconsistent companion state and ambiguous ownership'
     $original=$m.companionState.originalBackup
     Move-Item -LiteralPath $original -Destination "$original-away"
     Run-Script 'Uninstall-DSHKit.ps1' @('-Components','pet','-DshHome',$H,'-Force') 1

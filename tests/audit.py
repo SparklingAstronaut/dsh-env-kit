@@ -3,7 +3,7 @@ from pathlib import Path, PurePosixPath
 import base64, hashlib, io, json, re, sys, tarfile, zipfile
 root=Path(__file__).resolve().parents[1]
 manifest=json.loads((root/'manifest.json').read_text('utf-8'))
-assert manifest['format']==2 and manifest['version']=='2.0.1'
+assert manifest['format']==2 and manifest['version']=='2.0.2'
 assert manifest['hostVersion']=='0.3.0-rc.2'
 assert manifest['platforms']==['win32-x64','darwin-arm64']
 archive=root/manifest['payload']['file']

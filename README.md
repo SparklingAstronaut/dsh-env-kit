@@ -1,8 +1,16 @@
-# DSH Environment Kit 2.0.1
+# DSH Environment Kit 2.0.2
 
 面向官方 DeepSeek Harness `0.3.0-rc.2` 的可组合跨平台套件。共享 payload 支持 **Windows x64** 与 **macOS arm64**；新装默认只装跨平台核心 11 个插件。
 
 > 本版本为本机 Mac 参考清单的重构：**私有 `@local/dsh-anchored-standard-preset` 不属于公开 kit**；`dsh-computer-use-win` 因官方 DSH 原生电脑操控而退役，旧版升级会自动清理。
+
+## 2.0.2 升级说明
+
+[下载 2.0.2](https://github.com/SparklingAstronaut/dsh-env-kit/releases/tag/v2.0.2) · [更新记录](CHANGELOG.md)
+
+退出 DSH 后，解压新版并按下方步骤安装。请保留原数据目录和 `env-kit-backups`。从 1.4 升级时，安装器会自动迁移已启用的桌宠，无需再次指定 `-WithPet`。首次迁移需要对应平台的 Electron，Windows 离线包已包含它。
+
+如果此前升级到 2.0.1 后桌宠无法卸载，请用 2.0.2 重新安装并运行 Verify。安装器会核对旧版记录和原始快照。如果无法确认归属，安装会停止，请保留备份和报错信息，避免手工删除桌宠目录。
 
 ## 组件
 
@@ -87,7 +95,7 @@ python3 tests/audit.py
 
 使用 `pwsh -NoProfile -File tests/warm-collab.ps1` 测试安装、增量升级、故障恢复、卸载、重装与回滚。可附加 `-PreviousKit <旧版套件绝对路径>`，从该版本的默认安装开始升级。`tests/v2-provenance.ps1` 另行验证已有本地链接的生命周期。
 
-本机已验证（macOS、PowerShell 7.7.1、官方 DSH 0.3.0-rc.2）：
+历史验证记录（macOS、PowerShell 7.7.1、官方 DSH 0.3.0-rc.2，详见 [验证说明](docs/verification.md)）：
 - `tests/audit.py` 通过；官方 Host 隔离 RPC 冒烟：core-only 11 bundle / core+opencode 12 bundle 的所有声明 rows active，0 failed；
 - 临时 `DSH_HOME` 下公开脚本真实跑通：fresh core-only、增量 core+opencode、增量 core+pet（官方 Electron 45.1.0 mac 归档 sha 匹配、内部 symlink 保留）、重复安装幂等、Verify、卸载 opencode/pet、重装 pet、Rollback 回首次前空状态。
 

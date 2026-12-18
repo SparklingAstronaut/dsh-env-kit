@@ -7,7 +7,13 @@ if ($DshExe) { $DshExe=Resolve-DshExe $DshExe }
 elseif ($script:KitIsMacOS) { $DshExe=Resolve-DshExe $null }
 if (-not $Force) { Assert-KitNotRunning $DshHome } else { Write-Warning '-Force 已跳过运行进程检查。' }
 $markerPath=Join-Path $DshHome '.env-kit.json'; if (-not (Test-Path -LiteralPath $markerPath -PathType Leaf)) { throw '没有 v2 安装记录。' }
-$marker=Read-Json $markerPath; if ($marker.version -ne $manifest.version -or $marker.layout -ne 'official-home') { throw '需要 v2 marker。' }
+$marker=Read-Json $markerPath
+# 2.0.2 shares the 2.0.1 payload and component layout. Never assume this for other releases.
+$compatiblePatch=$manifest.version -eq '2.0.2' -and $marker.version -eq '2.0.1'
+if ($marker.layout -ne 'official-home' -or ($marker.version -ne $manifest.version -and !$compatiblePatch) -or
+    $marker.platform -ne $platform -or $marker.payloadSha256 -ne $manifest.payload.sha256) {
+    throw '安装版本、平台或插件包不匹配，请先用当前套件安装器升级。'
+}
 $removed=@(); foreach ($c in $Components) { foreach ($x in ($c -split ',')) { $id=$x.Trim().ToLowerInvariant(); if(-not $id){continue}; if($id -eq 'core'){throw 'core 不能单独卸载；请使用 Rollback-DSHKit.ps1。'}; if(@($manifest.components | ForEach-Object { $_.id }) -notcontains $id){throw "未知组件：$id"}; if(@($marker.components) -notcontains $id){throw "组件未安装：$id"}; if($removed -notcontains $id){$removed+=$id} } }
 if(-not $removed.Count){throw '未指定要卸载的组件。'}
 $remaining=@($marker.components | Where-Object { $removed -notcontains $_ }); if(-not ($remaining -contains 'core')){throw 'invalid state: core missing'}
@@ -209,7 +215,7 @@ try {
     $removedProv=@((Get-ComponentPlugins $manifest $removed)|ForEach-Object{$_.name})
     $newPlugProv=[ordered]@{}; foreach($p in $marker.pluginProvenance.PSObject.Properties){ if($removedProv -notcontains $p.Name){$newPlugProv[$p.Name]=$p.Value} }
     $newModProv=[ordered]@{}; foreach($p in $marker.moduleProvenance.PSObject.Properties){ if($remainingMods -notcontains $p.Name){ if($p.Value.state -eq 'created' -and $externalClosure.Contains($p.Name)){continue}; if($p.Value.state -eq 'overwritten' -and $externalClosure.Contains($p.Name) -and -not (@($oldMod.PSObject.Properties|Where-Object{$_.Name -eq $p.Name}).Count)){continue} } else {$newModProv[$p.Name]=$p.Value} }
-    $newMarker=[ordered]@{pinCleanup=$pinCleanup;version=$marker.version;layout='official-home';linkedWarmCollab=($linkedWarm -and $remaining -contains 'warm-collab');payloadSha256=$marker.payloadSha256;platform=$marker.platform;components=$remaining;installedPlugins=$stillNames;pluginProvenance=$newPlugProv;moduleProvenance=$newModProv;companionState=$companionState;lockState=$lockState;backup=$backup;originBackup=$marker.originBackup;originPolicy=$marker.originPolicy;originHadProfile=$marker.originHadProfile;hadProfile=$marker.hadProfile;desktopPet=($remaining -contains 'pet');dshExe=$marker.dshExe;installedUtc=[DateTime]::UtcNow.ToString('o')}
+    $newMarker=[ordered]@{pinCleanup=$pinCleanup;version=$manifest.version;layout='official-home';linkedWarmCollab=($linkedWarm -and $remaining -contains 'warm-collab');payloadSha256=$marker.payloadSha256;platform=$marker.platform;components=$remaining;installedPlugins=$stillNames;pluginProvenance=$newPlugProv;moduleProvenance=$newModProv;companionState=$companionState;lockState=$lockState;backup=$backup;originBackup=$marker.originBackup;originPolicy=$marker.originPolicy;originHadProfile=$marker.originHadProfile;hadProfile=$marker.hadProfile;desktopPet=($remaining -contains 'pet');dshExe=$marker.dshExe;installedUtc=[DateTime]::UtcNow.ToString('o')}
     Write-Json $markerPath $newMarker
     if($TestFailpoint -eq 'AfterMarkerWrite'){throw 'TestFailpoint: AfterMarkerWrite'}
     $null=Test-KitInstalled $DshHome $manifest $remaining

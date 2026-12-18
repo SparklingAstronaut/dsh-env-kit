@@ -14,26 +14,6 @@ if (-not $Force) { Assert-KitNotRunning $DshHome } else { Write-Warning '-Force 
 $requested = @(Get-SelectedComponents $platform $Components $manifest -WithOpenCode:$WithOpenCode -WithWarmCollab:$WithWarmCollab -WithPet:$WithPet -WithVoiceNotify:$WithVoiceNotify -WithLocalLlm:$WithLocalLlm -WithWindowsExtras:$WithWindowsExtras -SkipDesktopPet:$SkipDesktopPet)
 $archive = Join-Path $KitRoot $manifest.payload.file
 Assert-Hash $archive $manifest.payload.sha256
-$needsPet = $requested -contains 'pet'
-$electronPath = $null
-if ($needsPet) {
-    $einfo = $manifest.companion.electron.$platform
-    if (-not $ElectronArchive) {
-        $bundled = Join-Path (Split-Path $KitRoot -Parent) ('electron-v' + $einfo.version + '-' + $platform + '.zip')
-        if (Test-Path -LiteralPath $bundled -PathType Leaf) { $ElectronArchive = $bundled }
-    }
-    if (-not $ElectronArchive) {
-        $cache = Join-Path ([IO.Path]::GetTempPath()) ('electron-v' + $einfo.version + '-' + $platform + '.zip')
-        if (-not (Test-Path -LiteralPath $cache -PathType Leaf) -or (Get-FileHash -LiteralPath $cache -Algorithm SHA256).Hash.ToLowerInvariant() -ne $einfo.sha256) {
-            $cache = Join-Path ([IO.Path]::GetTempPath()) ('dsh-kit-electron-' + [guid]::NewGuid().ToString('N') + '.zip')
-            Write-Output '下载桌宠 Electron 运行组件……'
-            $old = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'
-            try { Invoke-WebRequest -UseBasicParsing -Uri $einfo.url -OutFile $cache } finally { $ProgressPreference = $old }
-        }
-        $electronPath = $cache
-    } else { $electronPath = Full-Path $ElectronArchive }
-    Assert-Hash $electronPath $einfo.sha256
-}
 $null = New-Item -ItemType Directory -Path $DshHome -Force
 $lockPath = Join-Path $DshHome '.env-kit.lock'
 try { $lockStream = [IO.File]::Open($lockPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None) } catch { throw '另一个套件事务正在运行（.env-kit.lock 已存在）。' }
@@ -43,10 +23,33 @@ try {
     $oldMarker = $null; $oldMarkerText = $null; $hadProfileBefore = Test-Path -LiteralPath $packagePath -PathType Leaf
     if (Test-Path -LiteralPath $markerPath -PathType Leaf) { $oldMarker = Read-Json $markerPath; $oldMarkerText = [IO.File]::ReadAllText($markerPath) }
     $existing = $null; if (Test-Path -LiteralPath $packagePath -PathType Leaf) { $existing = Read-Json $packagePath }
+    $compPath=Join-Path $DshHome 'companions/whale-desktop'
+    $oldComp=if (Test-Member $oldMarker 'companionState') { $oldMarker.companionState }
+    $previousV2=(Test-Member $oldMarker 'components') -and $oldMarker.layout -eq 'official-home'
+    $repairLegacy=$previousV2 -and $oldMarker.components -contains 'pet' -and $null -eq $oldComp
+    if ($repairLegacy) {
+        # Only adopt an orphaned pet when its v1 origin can be verified.
+        if ($oldMarker.originPolicy -ne 'pre-v2-upgrade' -or
+            $oldMarker.pluginProvenance.'whale-girl'.state -ne 'legacy-kit' -or
+            $oldMarker.pluginProvenance.'dsh-whale-desktop-integration'.state -ne 'legacy-kit') {
+            throw '缺少 companionState，无法确认原桌宠归属，已停止安装。'
+        }
+        Assert-HomeBackup $DshHome $oldMarker.originBackup
+        $origin=Read-Json (Join-Path $oldMarker.originBackup 'snapshot.json')
+        if ($origin.markerKind -eq 'official-v1') {
+            $v1=Read-Json (Join-Path $oldMarker.originBackup 'marker.bin')
+            if ($v1.version -notlike '1.*' -or $v1.desktopPet -ne $true) { throw '原始记录无法确认旧版桌宠归属。' }
+        } elseif ($origin.markerKind -ne 'absent' -or !(Test-Path -LiteralPath (Join-Path $DshHome '.env-kit-mac.json'))) {
+            throw '缺少旧版桌宠迁移记录。'
+        }
+        if (!$origin.targets.'companions/whale-desktop'.existed) { throw '原快照没有旧版桌宠。' }
+    }
+    $refreshPet=$previousV2 -and $oldMarker.components -contains 'pet' -and
+        ($repairLegacy -or $oldComp.sourceDigest -ne $manifest.companion.sourceDigest -or !(Test-ElectronRuntime $DshHome $platform))
     $pinActions=@(Get-OldPinActions $DshHome $oldMarker $manifest $existing)
     if ($oldMarker -and $oldMarker.version -eq $manifest.version -and $oldMarker.payloadSha256 -eq $manifest.payload.sha256 -and $oldMarker.platform -eq $platform) {
         $missing = @($requested | Where-Object { @($oldMarker.components) -notcontains $_ })
-        if (-not $missing.Count) {
+        if (-not $missing.Count -and !$refreshPet) {
             $null=Test-KitInstalled $DshHome $manifest @($oldMarker.components)
             if ($pinActions.Count) {
                 $backup=New-KitSnapshot $DshHome
@@ -61,7 +64,6 @@ try {
             exit 0
         }
     }
-    $previousV2 = $oldMarker -and $oldMarker.layout -eq 'official-home' -and (Test-Member $oldMarker 'components')
     $legacyOfficial = ($oldMarker -and $oldMarker.version -ne $manifest.version -and $oldMarker.layout -eq 'official-home' -and -not $previousV2)
     $legacyMac = (-not $oldMarker) -and (Test-Path -LiteralPath (Join-Path $DshHome '.env-kit-mac.json') -PathType Leaf)
     $legacy = [bool]($legacyOfficial -or $legacyMac)
@@ -80,10 +82,27 @@ try {
     }
     $final = @($manifest.components | Where-Object { ($already -contains $_.id) -or ($requested -contains $_.id) } | ForEach-Object { $_.id })
     $final = @(Get-SelectedComponents $platform $final $manifest)
-    $compPath=Join-Path $DshHome 'companions/whale-desktop'; $oldComp = $null; if ($oldMarker -and (Test-Member $oldMarker 'companionState')) { $oldComp=$oldMarker.companionState }
-    $touchComp = $needsPet -and (-not $oldComp -or -not $oldComp.installed -or $oldComp.sourceDigest -ne $manifest.companion.sourceDigest -or -not (Test-Path -LiteralPath $compPath))
+    # The final selection includes components inherited from older installations.
+    $touchComp = ($final -contains 'pet') -and (!$oldComp -or !$oldComp.installed -or $refreshPet)
+    $electronPath=$null
     $companionState=$oldComp
     if ($touchComp) {
+        $einfo = $manifest.companion.electron.$platform
+        if (-not $ElectronArchive) {
+            $bundled = Join-Path (Split-Path $KitRoot -Parent) ('electron-v' + $einfo.version + '-' + $platform + '.zip')
+            if (Test-Path -LiteralPath $bundled -PathType Leaf) { $ElectronArchive = $bundled }
+        }
+        if (-not $ElectronArchive) {
+            $cache = Join-Path ([IO.Path]::GetTempPath()) ('electron-v' + $einfo.version + '-' + $platform + '.zip')
+            if (-not (Test-Path -LiteralPath $cache -PathType Leaf) -or (Get-FileHash -LiteralPath $cache -Algorithm SHA256).Hash.ToLowerInvariant() -ne $einfo.sha256) {
+                $cache = Join-Path ([IO.Path]::GetTempPath()) ('dsh-kit-electron-' + [guid]::NewGuid().ToString('N') + '.zip')
+                Write-Output '下载桌宠 Electron 运行组件……'
+                $old = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'
+                try { Invoke-WebRequest -UseBasicParsing -Uri $einfo.url -OutFile $cache } finally { $ProgressPreference = $old }
+            }
+            $electronPath = $cache
+        } else { $electronPath = Full-Path $ElectronArchive }
+        Assert-Hash $electronPath $einfo.sha256
         $liveExists=(Test-Path -LiteralPath $compPath) -or (Test-IsLink $compPath)
         $runtimeSource=$null; $liveFp=$null; if($liveExists){ $liveFp=Get-TreeDigest @(Get-KitTreeManifest $compPath) }
         $useLast = $false
@@ -99,7 +118,7 @@ try {
         $packages = @{}
         foreach ($name in ($finalNames + $finalModules)) { $packages[$name] = $true }
         Assert-WindowsArchiveBudget $DshHome $archive $packages $touchComp
-        if ($needsPet) { Assert-WindowsArchiveBudget $DshHome $electronPath $packages $true -Electron }
+        if ($touchComp) { Assert-WindowsArchiveBudget $DshHome $electronPath $packages $true -Electron }
     }
     foreach ($plugin in $finalPlugins) {
         $pinPath=Join-Path $profileDir (Get-PinRel $plugin)
@@ -141,7 +160,7 @@ try {
     }
     Write-Output '[1/4] 解压共享 payload / Electron……'
     Expand-SafeZip $archive $stage
-    if ($needsPet) { $edist = Join-Path $stage 'companions/whale-desktop/node_modules/electron/dist'; Expand-TrustedElectronArchive $electronPath $edist $platform }
+    if ($touchComp) { $edist = Join-Path $stage 'companions/whale-desktop/node_modules/electron/dist'; Expand-TrustedElectronArchive $electronPath $edist $platform }
     $null = New-Item -ItemType Directory -Path (Join-Path $profileDir 'node_modules') -Force
     $snm=Join-Path $stage 'profiles/desktop/node_modules'; $dnm=Join-Path $profileDir 'node_modules'
     Write-Output '[2/4] 复制所选组件文件……'
@@ -182,10 +201,11 @@ try {
         $prov=$null; $orig=$null
         if ($oldComp) { $prov=$oldComp.provenance; $orig=$oldComp.originalBackup }
         if (-not $oldComp) {
-            if ($legacyOwned -contains 'whale-girl' -or ($oldMarker -and $oldMarker.desktopPet)) { $prov='legacy-kit' }
+            if ($repairLegacy -or ($legacy -and $already -contains 'pet')) { $prov='legacy-kit' }
             elseif ($liveExists) { $prov='preexisting'; $orig=$backup } else { $prov='kit-created' }
         }
-        if ((-not $oldComp -or -not $oldComp.installed) -and $liveExists -and $prov -ne 'legacy-kit') { $prov='preexisting'; $orig=$backup }
+        # Uninstall relinquishes ownership, even when the old pet came from v1.
+        if ($oldComp -and !$oldComp.installed -and $liveExists) { $prov='preexisting'; $orig=$backup }
         $companionState=[ordered]@{installed=$true;sourceDigest=$manifest.companion.sourceDigest;provenance=$prov;originalBackup=$orig;lastRuntimeBackup=$(if($oldComp){$oldComp.lastRuntimeBackup}else{$null});restoredRuntimeFingerprint=$(if($oldComp){$oldComp.restoredRuntimeFingerprint}else{$null})}
     }
     if ($TestFailpoint -eq 'AfterProfileCopy') { throw 'TestFailpoint: AfterProfileCopy' }

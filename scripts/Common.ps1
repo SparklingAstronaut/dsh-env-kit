@@ -488,7 +488,7 @@ function New-KitSnapshot([string]$DshHome) {
         if ($exists) { $dst=Join-Path $files $rel; $par=Split-Path $dst -Parent; $null=New-Item -ItemType Directory -Path $par -Force; Copy-Tree $src $dst; $state.targets[$rel].rootMode=Get-EntryMode (Get-Item -LiteralPath $src -Force); $entries=@(Get-KitTreeManifest $src); $state.entries[$rel]=$entries; $state.targets[$rel]['digest']=(Get-TreeDigest $entries) }
     }
     $marker = Join-Path $DshHome '.env-kit.json'
-    if (Test-Path -LiteralPath $marker -PathType Leaf) { $bytes=[IO.File]::ReadAllBytes($marker); [IO.File]::WriteAllBytes((Join-Path $dir 'marker.bin'),$bytes); $old=$null; try{$old=([Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json)}catch{}; $state.markerKind=$(if($old -and $old.version -eq '2.0.0'){'v2'}else{'official-v1'}); $state.markerSha256=(Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash.ToLowerInvariant() }
+    if (Test-Path -LiteralPath $marker -PathType Leaf) { $bytes=[IO.File]::ReadAllBytes($marker); [IO.File]::WriteAllBytes((Join-Path $dir 'marker.bin'),$bytes); $old=$null; try{$old=([Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json)}catch{}; $state.markerKind=$(if($old -and $old.version -like '2.*' -and (Test-Member $old 'components')){'v2'}else{'official-v1'}); $state.markerSha256=(Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash.ToLowerInvariant() }
     $json=$state|ConvertTo-Json -Depth 20; [IO.File]::WriteAllText((Join-Path $dir 'snapshot.json'),$json,(New-Object Text.UTF8Encoding($false))); $null=Test-KitSnapshot $dir; return $dir
 }
 function Test-KitSnapshot([string]$Path) {
@@ -572,13 +572,51 @@ function Reset-PackageManagerState([string]$DshHome) {
     $nm=Join-Path (Get-ProfileRel $DshHome) 'node_modules'
     foreach ($n in '.modules.yaml','.pnpm-workspace-state-v1.json','.package-map.json','.pnpm','.bin') { $p=Join-Path $nm $n; if ((Test-Path -LiteralPath $p) -or (Test-IsLink $p)) { Remove-Tree $p } }
 }
+function Assert-CompanionState($DshHome,$Manifest,$Marker) {
+    $active=@($Marker.components) -contains 'pet'
+    if (!(Test-Member $Marker 'desktopPet') -or $Marker.desktopPet -isnot [bool] -or $Marker.desktopPet -ne $active) {
+        throw 'desktopPet 与 pet 组件记录不一致。'
+    }
+    $state=if (Test-Member $Marker 'companionState') { $Marker.companionState }
+    if ($null -eq $state) {
+        if ($active) { throw '缺少 companionState，无法确认桌宠归属。' }
+        return
+    }
+    foreach ($key in 'installed','provenance','sourceDigest','originalBackup','lastRuntimeBackup','restoredRuntimeFingerprint') {
+        if (!(Test-Member $state $key)) { throw "companionState 缺少字段：$key" }
+    }
+    if ($state.installed -isnot [bool] -or $state.installed -ne $active) { throw 'companionState.installed 与组件不符。' }
+    if ($state.provenance -isnot [string] -or $state.provenance -cnotin 'kit-created','legacy-kit','preexisting') {
+        throw 'companionState.provenance 无效。'
+    }
+    if ($state.sourceDigest -isnot [string] -or ($active -and $state.sourceDigest -cne $Manifest.companion.sourceDigest)) { throw 'companionState.sourceDigest 不匹配。' }
+    if (!$active) { return }
+    if ($state.provenance -eq 'preexisting') {
+        Assert-HomeBackup $DshHome $state.originalBackup
+        if (!(Test-Path -LiteralPath (Join-Path $state.originalBackup 'files/companions/whale-desktop') -PathType Container)) {
+            throw '原桌宠快照缺失。'
+        }
+    } elseif ($state.originalBackup) { throw '桌宠归属与原始备份记录冲突。' }
+    if (!(Test-ElectronRuntime $DshHome $Marker.platform)) { throw '桌宠 Electron 缺失或不可执行，请重新运行安装。' }
+}
+
+function Test-ElectronRuntime($DshHome,$Platform) {
+    $dist=Join-Path $DshHome 'companions/whale-desktop/node_modules/electron/dist'
+    if ($Platform -eq 'win32-x64') { return Test-Path -LiteralPath (Join-Path $dist 'electron.exe') -PathType Leaf }
+    $exe=Join-Path $dist 'Electron.app/Contents/MacOS/Electron'
+    if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { return $false }
+    & /bin/test -x $exe
+    return ($LASTEXITCODE -eq 0)
+}
+
 function Test-KitInstalled([string]$DshHome,$Manifest,[string[]]$Components) {
     $profileDir=Get-ProfileRel $DshHome; $packagePath=Join-Path $profileDir 'package.json'
     if (-not (Test-Path -LiteralPath $packagePath -PathType Leaf)) { throw "缺少 profile：$packagePath" }
     $package=Read-Json $packagePath; $pf=Read-JsonMap (Join-Path $KitRoot 'payload-files.json')
+    $marker=Read-Json (Join-Path $DshHome '.env-kit.json')
+    Assert-CompanionState $DshHome $Manifest $marker
     $linkedWarm=$false
     if ($Components -contains 'warm-collab') {
-        $marker=Read-Json (Join-Path $DshHome '.env-kit.json')
         $linkedWarm=Test-WarmCollabLink $profileDir $package $marker
         if ($linkedWarm -ne $marker.linkedWarmCollab) { throw '暖流来源已更改，请检查本地链接。' }
     }

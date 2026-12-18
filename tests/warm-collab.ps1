@@ -104,7 +104,23 @@ foreach ($mode in $cases) {
             Assert-Hash $marker $before
             Assert-Hash $oldPin $prior.sha256
         }
-        if ($mode -eq 'uninstall') { Invoke-Kit $KitRoot Uninstall @('-Components','warm-collab') }
+        if ($mode -eq 'uninstall') {
+            $saved=[IO.File]::ReadAllBytes($marker)
+            foreach ($field in 'payloadSha256','platform','version') {
+                $bad=Read-Json $marker
+                $bad.$field='mismatch'
+                try {
+                    Write-Json $marker $bad
+                    $before=(Get-FileHash $marker).Hash
+                    Invoke-Kit $KitRoot Uninstall @('-Components','warm-collab') 1
+                    Assert-Hash $marker $before
+                    Assert-Hash $oldPin $prior.sha256
+                    Assert-Hash $pin $warm.sha256
+                } finally { [IO.File]::WriteAllBytes($marker,$saved) }
+            }
+            Invoke-Kit $KitRoot Uninstall @('-Components','warm-collab')
+            Check ((Read-Json $marker).version -eq $manifest.version) 'patch uninstall updates marker version'
+        }
         else { Invoke-Kit $KitRoot Install }
         Check (!(Test-Path $oldPin)) "obsolete pin removed ($mode)"
         Assert-Hash $mine $prior.sha256

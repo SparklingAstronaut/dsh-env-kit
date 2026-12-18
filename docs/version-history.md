@@ -1,9 +1,10 @@
 # 版本记录
 
-当前使用版本为 **2.0.1**：适配官方 DSH 0.3.0-rc.2，插件直接装进官方 DSH，只有一个入口。下面列的是版本演进，不是当前待解决清单。
+当前使用版本为 **2.0.2**：适配官方 DSH 0.3.0-rc.2，插件直接装进官方 DSH，只有一个入口。下面列的是版本演进，不是当前待解决清单。
 
 | 版本 | 主要变化 |
 | --- | --- |
+| 2.0.2 | 修复旧版桌宠自动迁移、归属校验与重装后的用户副本恢复。按哈希和引用关系清理旧暖流及桌宠归档。 |
 | 2.0.1 | 可选暖流升级到 0.1.1（含过期锁并发回收修复与稳定化后的回归测试）；修复从 2.0.0 升级时误走 v1 分支导致组件选择丢失的问题。其余组件与 payload 不变。 |
 | 2.0.0 | 以 Mac 参考清单重构：共享跨平台 payload；core 默认 11 插件；opencode/pet/win-voice-notify/win-local-llm 独立可选组件；新增可选 warm-collab 0.1.0（默认不安装，保留本地 link）；退役 dsh-computer-use-win；新增组件 Uninstall 与完整快照/回滚；移除私有 anchored preset（不进公开 kit）。 |
 | 1.4.0 | 官方语音输入已内置 DeepSeek 云端识别，移除不再需要的 dsh-gemini-voice 0.3.7 与 dsh-voice-router 0.1.2（随包插件 13 个、生产包 20 个、负载 3052 个文件）；安装脚本会为旧版套件自动移除两个退役语音插件、旧固定包、锁定项与旧 speech-to-text 选择，并恢复官方默认「自动」。 |
@@ -17,4 +18,4 @@
 | 1.0.1 | 加入 CHAT/HARNESS 网页聊天和 Google 登录适配。 |
 | 1.0.0 | 首次发布隔离安装、备份恢复与桌宠组件支持。 |
 
-历史版本仅用于追溯或回退。新安装请使用 [2.0.1 下载页](https://github.com/SparklingAstronaut/dsh-env-kit/releases/tag/v2.0.1)。
+历史版本仅用于追溯或回退。新安装请使用 [2.0.2 下载页](https://github.com/SparklingAstronaut/dsh-env-kit/releases/tag/v2.0.2)。
