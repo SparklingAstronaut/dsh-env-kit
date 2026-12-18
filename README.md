@@ -20,6 +20,7 @@
 [暖流](https://github.com/SparklingAstronaut/dsh-warm-collab) 独立维护。默认安装和 `-WithWindowsExtras` 均不包含它。首次选择 `-WithWarmCollab` 或 `-Components warm-collab` 后，后续增量安装会保留这个选项。插件内新会话默认开启，可用输入框的三色开关单独关闭。
 
 - 全新安装使用 0.1.1 的固定运行文件（源码提交 `15c98e8`），无需访问 GitHub。卸载只移除套件管理的副本，保留 `DSH_HOME/warm-collab-state.json`。
+- 从 2.0.0 升级或卸载暖流时，套件会核对安装记录、归档路径和 SHA256，只清理可确认归属且不再被引用的旧包。若已升级到 2.0.1 或已经卸载暖流，重新运行修复版安装脚本即可补清理。请保留事务快照，缺少归属证据时旧包会保留。
 - 已注册的本地 link 会继续指向原仓库。套件不复制开发源码，也不接管该插件。校验会检查链接、包名、依赖与 bundle 注册。此时暖流仍算作外部依赖，活动 lock 按下方迁移规则处理。取消组件选择会保留原链接及注册。
 - 如果 link 失效，请先在 DSH 修复。完整回滚恢复首次安装前的 profile，之后新加的链接随原 profile 移至快照的 `current-after` 目录。
 

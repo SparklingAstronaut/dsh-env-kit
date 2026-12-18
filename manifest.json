@@ -318,7 +318,14 @@
       "sha256": "bc681cbfd429cac70efc77e98bdc0d975bc16a9a8bd9005ec7634e07c7c66523",
       "updatePolicy": "manual-versioned-archive",
       "repository": "https://github.com/SparklingAstronaut/dsh-warm-collab",
-      "revision": "15c98e807b625f654d22541b08a518f1e7bb89c3"
+      "revision": "15c98e807b625f654d22541b08a518f1e7bb89c3",
+      "previousPins": [
+        {
+          "payloadSha256": "d9ff539ab77c33b2a3ae8f9641e9fe74fcc1bf0f0a247ca30a279d2e117b996a",
+          "source": "file:./pinned-packages/dsh-warm-collab-0.1.0-6f227db.tgz",
+          "sha256": "3100a8d89fadcadae26095edf1e78a414c536c777b817e882c1e4df215a7fcc7"
+        }
+      ]
     }
   ],
   "retiredPlugins": [

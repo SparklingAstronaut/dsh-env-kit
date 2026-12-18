@@ -161,6 +161,49 @@ if ($script:KitIsWindows -or ($script:KitIsMacOS -and $IsMacOS -and [Runtime.Int
     }
     Write-Output 'PASS: rollback fault injection restored tree and marker.'
 }
+# Simulate a historical release with a known local fixture digest.
+$homePins=Join-Path $work 'pin-test'
+$desktopPins=Get-ProfileRel $homePins
+$null=New-Item -ItemType Directory -Path (Join-Path $desktopPins 'pinned-packages') -Force
+$catalog=Read-Json (Join-Path $KitRoot 'manifest.json')
+$plugin=$catalog.plugins | Where-Object name -eq 'dsh-warm-collab'
+$prior=$plugin.previousPins[0]
+$arc=Join-Path $desktopPins (Get-PinRel $prior)
+Set-Content -LiteralPath $arc 'fixture'
+$prior.sha256=(Get-FileHash $arc).Hash
+$pkg=[pscustomobject]@{dependencies=[pscustomobject]@{'dsh-warm-collab'=$prior.source}}
+$owner=[pscustomobject]@{state='kit-created'}
+$record=[pscustomobject]@{layout='official-home';payloadSha256=$prior.payloadSha256;installedPlugins=@();pluginProvenance=[pscustomobject]@{'dsh-warm-collab'=$owner}}
+function Planned-Pins { @(Get-OldPinActions $homePins $record $catalog $pkg).Count }
+Assert-That ((Planned-Pins) -eq 0) 'identical user archive without ownership'
+$record.installedPlugins=@($plugin.name)
+Assert-That ((Planned-Pins) -eq 1) 'owned historical archive'
+$pkg.dependencies.'dsh-warm-collab'='link:../dev'
+Assert-That ((Planned-Pins) -eq 0) 'local plugin link'
+$pkg.dependencies.'dsh-warm-collab'=$plugin.source
+Set-Member $pkg 'devDependencies' ([pscustomobject]@{mine=$prior.source.Replace('./','./extra/../')})
+Assert-That ((Planned-Pins) -eq 0) 'another dependency uses the archive'
+Undo-KitPin $desktopPins $pkg $prior $null
+Assert-Hash $arc $prior.sha256
+$pkg.devDependencies=[pscustomobject]@{}
+Set-Content -LiteralPath $arc 'personal'
+Assert-That ((Planned-Pins) -eq 0) 'modified historical archive'
+Undo-KitPin $desktopPins $pkg $prior $null
+Assert-That ((Get-Content $arc) -eq 'personal') 'changed bytes survive removal'
+$original=Join-Path $homePins 'original'
+Move-Item -LiteralPath $arc -Destination $original
+Set-Content -LiteralPath $arc 'fixture'
+Undo-KitPin $desktopPins $pkg $prior $original
+Assert-That ((Get-Content $arc) -eq 'personal') 'restore original bytes'
+if (!$script:KitIsWindows) {
+    Remove-Item -LiteralPath $arc
+    Set-Content -LiteralPath $original 'fixture'
+    $null=New-Item -ItemType SymbolicLink -Path $arc -Target $original
+    Undo-KitPin $desktopPins $pkg $prior $null
+    Assert-That (Test-IsLink $arc) 'archive link survives removal'
+    Assert-Hash $original $prior.sha256
+}
+Write-Output 'PASS: pin ownership, shared references, links and original archives.'
 Remove-Tree $work
 Write-Output 'PASS: v2 selection, module keys, snapshot roundtrip/tamper checks.'
 # Do not propagate the expected rollback subprocess failure to CI.
