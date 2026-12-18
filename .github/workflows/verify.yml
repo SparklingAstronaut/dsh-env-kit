@@ -11,6 +11,10 @@ jobs:
         with: { python-version: '3.12' }
       - name: Audit payload, manifest, locks and secrets
         run: python3 tests/audit.py
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Regression tests for the four kit-adapted plugins (isolated payload)
+        run: python3 tools/run-plugin-tests.py
       - name: Cross-platform pure tests (selection, snapshot round-trip)
         shell: pwsh
         run: ./tests/v2-pure.ps1

@@ -2,6 +2,17 @@
 
 所有改动仅限所需适配，来源版本保存在 manifest 中，最终文件以 payload-files 的 SHA-256 为准。
 
+### 2.0.4 · 四个固定插件的持久适配
+
+2.0.3 的公开包已经包含此前登记的套件适配（例如桌面宠物图标、Ghost 无发光与本机 fork 的 `whale-girl` 路由兼容），但不包含本轮四插件的 12 个文件修复。2.0.4 将这 12 个文件（含 `dsh-ego-browser` 的补丁说明）整体纳入公开载荷，保持插件原版本号，由套件重打对应 pinned tgz。`manifest.json` 对四个固定包记录 v2.0.3 旧 pin 的 `previousSha256`（不一定是上游未经修改的原始字节）、新 `sha256` 与 `patchSource`；`patchedFiles` 登记全部套件适配文件；32 份选区 lock 的 resolution integrity 与载荷内固定包逐一对应。其他 13 个固定包的字节与版本不变。补丁归档位于 [docs/patches](patches/)，它们是本套件维护的适配，不表示第三方作者已合并或认可。
+
+- **dsh-ego-browser 0.17.2（GPL-3.0-only）**：`runtime/ego-linux/src/chrome.mjs` 的 `LAUNCH_FLAGS` 仅在非 darwin 平台加入 `--force-device-scale-factor=1`。macOS Retina 不再被强制成 DPR=1 的低分辨率界面；Windows/Linux 行为保持原样。归档：[ego-browser-retina-scale.patch](patches/ego-browser-retina-scale.patch)。
+- **dsh-quota-dashboard 0.2.5（MIT）**：`lib/data.js` 导出 `pickPrimaryBalance`，主钱包优先选择实际有正余额的项，全零回退第一项；`lib/host.js` 的 synthetic balance 与 `lib/client.js` 的余额卡使用同一规则，修复上游 issue #1 所描述的 CNY/USD 随机切换与误报不可用。Go 用量改为读取官方 `/inference/go/v1/usage`，仅展示接口提供的三窗口百分比和重置状态；金额字段保持 `null`，不估算金额，旧 Console 分模型卡标 skipped 后不再渲染。归档：[quota-dashboard-usage-api-wallet.patch](patches/quota-dashboard-usage-api-wallet.patch)。
+- **dsh-opencode-go 0.7.0（MIT）**：构建后的 `lib/client.js` 含三处 DSH 布局兼容 CSS：原生输入区 dock 的 `.JZLxKW_root` 使用 `go-composer-root` 容器约束，窄于 699px 时隐藏内联「本会话」汇总；额外用量胶囊 `.W0wN9q_root:not(.Ye_ubq_sidebarRoot)` 在 543px 以下让出原生控制行；侧栏 footer action 的持有者允许 `flex-wrap:wrap;row-gap:4px`，额度卡 root `flex:0 0 auto` 保持满宽，不再被挤到 140px 而裁掉进度条。归档：[opencode-go-dsh-layout-compat.patch](patches/opencode-go-dsh-layout-compat.patch)。上游源码移植与套件固定包分别管理。
+- **whale-girl 0.2.3（MIT）**：保留既有的 DSH 0.3 匿名路由适配，并修复任务完成庆祝记账。`lib/src/session-events.mjs` 以严格 `isCompletedTurnEnd` 只接受 `turn/end` 且 `reason.kind === 'completed'`；`lib/index.mjs` 以用户可见主会话的完整回合驱动任务/XP 与服务端窗口，排除子代理和逐作业误计；`lib/src/activity.mjs` 保留 error 优先于 celebrate 的失败反馈；`lib/client/logic.mjs` 与 `lib/client/index.mjs` 采用服务端可撤销的 `turnCompletedUntil` 并隔离会话；`lib/client.js` 由同一修复源码重建。清单中的 `sourceCommit` 是既有来源基线，不包含本轮六文件修复；本轮差异以 `patchSource` 与载荷哈希为准。归档：[whale-girl-celebrate-on-complete.patch](patches/whale-girl-celebrate-on-complete.patch)。
+
+公开分发仅包含上述代码、构建产物与补丁说明；不包含本机账号标识、凭据、会话或桌宠运行数据。回归合同见 `tests/audit.py`（12 文件精确哈希 + 行为标记 + 锁完整性）与 `tools/run-plugin-tests.py`（从公开载荷隔离解包后运行 `tests/plugins/*.test.mjs`）。
+
 - 语音提醒：去掉指向原电脑个人脚本目录的依赖，随插件提供 Windows System.Speech 提醒脚本。通知仍只触发于用户发起的主会话成功完成，取消、子任务和重复结束事件不重复播报。
 - 语音识别：1.4.0 起移除被官方语音输入取代的 dsh-gemini-voice 0.3.7 与 dsh-voice-router 0.1.2，保留官方语音输入 Bundle 的 DeepSeek 云端识别与本地 SenseVoice。旧版套件升级时，安装脚本按 manifest.retiredPlugins 移除这两个插件的依赖、启用项、固定包、锁定项与旧 speech-to-text 设置，并恢复官方默认「自动」。
 - 本地模型控制器：通过启动器或 Electron 的实际 resources 路径定位官方运行库，不依赖原电脑盘符。保留原本地模型启停逻辑，不复制模型路径或密钥。

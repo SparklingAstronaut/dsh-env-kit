@@ -1,0 +1,312 @@
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -690,7 +690,7 @@
+ 			}
+ 
+ 			const infos = Array.isArray(balance.infos) ? balance.infos : [];
+-			const primary = infos[0] ?? balance.primary ?? null;
++			const primary = infos.find((info) => Number(info.total) > 0) ?? infos[0] ?? balance.primary ?? null;
+ 			const available = balance.isAvailable === true && primary !== null && Number(primary.total) > 0;
+ 			const total = primary ? Number(primary.total) : 0;
+ 			const tone = !available || total <= 0 ? "critical" : total < 1 ? "warn" : "ok";
+@@ -740,7 +740,7 @@
+ 			}
+ 			if (infos.length > 1) {
+ 				meta.appendChild(
+-					el("span", { text: infos.slice(1).map((info) => `${info.currency} ${fmtMoney(info.total, info.currency)}`).join(" · ") }),
++					el("span", { text: infos.filter((info) => info !== primary).map((info) => `${info.currency} ${fmtMoney(info.total, info.currency)}`).join(" · ") }),
+ 				);
+ 			}
+ 			if (meta.childNodes.length > 0) card.appendChild(meta);
+@@ -965,6 +965,7 @@
+ 		function buildGoPlan(go) {
+ 			const card = el("section", { class: "dsh-q-card" });
+ 			const status = go?.status;
++			if (status?.source === "usage-api") return buildGoUsagePlan(status);
+ 			if (!status || status.ok === false) {
+ 				card.appendChild(
+ 					el("div", { class: "dsh-q-card-head" }, [
+@@ -1059,7 +1060,72 @@
+ 			return card;
+ 		}
+ 
++		function buildGoUsagePlan(status) {
++			const card = el("section", { class: "dsh-q-card" });
++			const windows = [
++				["rolling", "5 小时"],
++				["weekly", "本周"],
++				["monthly", "本月"],
++			];
++			const present = windows.filter(([key]) => status.meters?.[key]);
++			const maxPercent = present.reduce(
++				(max, [key]) => Math.max(max, Number(status.meters[key].percent) || 0),
++				0,
++			);
++			const limited = present.some(
++				([key]) => status.meters[key].status === "rate-limited" || Number(status.meters[key].percent) >= 100,
++			);
++			const tone = limited ? "critical" : toneForPercent(maxPercent);
++			card.appendChild(
++				el("div", { class: "dsh-q-card-head" }, [
++					el("div", { class: "dsh-q-card-title" }, [
++						el("span", { text: status.productLabel ?? "OpenCode Go" }),
++					]),
++					el("span", {
++						class: "dsh-q-pill",
++						dataset: { tone: tone === "ok" ? "accent" : tone },
++						text: limited ? "已限流" : maxPercent >= 90 ? "即将用尽" : "生效中",
++					}),
++				]),
++			);
++			const grid = el("div", { class: "dsh-q-mini", style: "grid-template-columns:1fr" });
++			for (const [key, label] of windows) {
++				const meter = status.meters?.[key];
++				if (!meter) continue;
++				const meterTone = toneForPercent(meter.percent);
++				grid.appendChild(
++					el("div", {}, [
++						el("div", { class: "dsh-q-mini-label" }, [
++							el("span", { text: label }),
++							el("span", {
++								text: `${fmtPercent(meter.percent)} 已用${meter.status === "rate-limited" ? " · 已限流" : ""}`,
++							}),
++						]),
++						el("div", {
++							class: "dsh-q-mini-value",
++							text: meter.resetsAt ? `${fmtDateTime(meter.resetsAt)} 重置` : "重置时间未知",
++						}),
++						el("div", { class: "dsh-q-mini-bar" }, [
++							el("i", {
++								style: `width:${Math.min(100, Number(meter.percent) || 0)}%;${
++									meterTone === "critical" ? "background:#f87171" : meterTone === "warn" ? "background:#f0b429" : ""
++								}`,
++							}),
++						]),
++					]),
++				);
++			}
++			card.appendChild(grid);
++			card.appendChild(
++				el("div", { class: "dsh-q-subline" }, [
++					el("span", { text: "来源：OpenCode Go 官方 usage 接口（仅提供百分比）" }),
++				]),
++			);
++			return card;
++		}
++
+ 		function buildGoModels(go) {
++			if (go?.models?.skipped) return null;
+ 			const card = el("section", {
+ 				class: "dsh-q-card",
+ 				title: "各模型额度是同一 Go 用量池按标价折算的单模型上限，不能相加；最终以官方用量池为准。",
+@@ -1633,7 +1699,8 @@
+ 				body.appendChild(buildDeepSeekUsage(state.view.deepseek));
+ 			} else {
+ 				body.appendChild(buildGoPlan(state.view.go));
+-				body.appendChild(buildGoModels(state.view.go));
++				const goModels = buildGoModels(state.view.go);
++				if (goModels) body.appendChild(goModels);
+ 				body.appendChild(
+ 					el("div", { class: "dsh-q-actions", style: "justify-content:flex-start" }, [
+ 						el("a", {
+--- a/lib/data.js
++++ b/lib/data.js
+@@ -489,6 +489,12 @@
+   };
+ }
+ 
++/** Pick the wallet that actually holds money; fall back to the first entry when all are empty. */
++export function pickPrimaryBalance(infos) {
++  const list = Array.isArray(infos) ? infos : [];
++  return list.find((info) => Number(info.total) > 0) ?? list[0] ?? null;
++}
++
+ export function shapeDeepSeekBalance(payload) {
+   const infos = (Array.isArray(payload?.balance_infos) ? payload.balance_infos : []).map((info) => ({
+     currency: String(info?.currency ?? "CNY").toUpperCase(),
+@@ -499,7 +505,7 @@
+     grantedRaw: String(info?.granted_balance ?? ""),
+     toppedUpRaw: String(info?.topped_up_balance ?? ""),
+   }));
+-  const primary = infos[0] ?? null;
++  const primary = pickPrimaryBalance(infos);
+   return {
+     ok: true,
+     isAvailable: payload?.is_available === true,
+@@ -591,6 +597,56 @@
+     month: monthly,
+     upgradePrice: payload?.upgradePrice ?? null,
+     teamsUpgradePrice: payload?.teamsUpgradePrice ?? null,
++  };
++}
++
++const GO_USAGE_WINDOWS = ["rolling", "weekly", "monthly"];
++
++function shapeGoUsageMeter(meter, name) {
++  if (!meter || typeof meter !== "object") throw new Error(`OpenCode Go usage 缺少 ${name} 窗口`);
++  const percent = Number(meter.percent);
++  if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
++    throw new Error(`OpenCode Go usage ${name}.percent 非法`);
++  }
++  if (meter.status !== "ok" && meter.status !== "rate-limited") {
++    throw new Error(`OpenCode Go usage ${name}.status 非法`);
++  }
++  const resetsAt =
++    typeof meter.resetsAt === "string" && Number.isFinite(Date.parse(meter.resetsAt)) ? meter.resetsAt : null;
++  if (!resetsAt) throw new Error(`OpenCode Go usage ${name}.resetsAt 非法`);
++  return {
++    limit: null,
++    used: null,
++    remaining: null,
++    over: meter.status === "rate-limited",
++    percent,
++    rawPercent: percent,
++    startsAt: null,
++    resetsAt,
++    status: meter.status,
++  };
++}
++
++/**
++ * Shape the official OpenCode Go usage response.
++ *
++ * Unlike the old Console status response, this API only reports
++ * percent/status/resetsAt per window. Keep amounts null instead of inventing
++ * a dollar limit or used amount.
++ */
++export function shapeGoUsage(payload) {
++  const usage = payload?.usage;
++  if (!usage || typeof usage !== "object") throw new Error("OpenCode Go usage 响应格式异常");
++  const meters = {};
++  for (const name of GO_USAGE_WINDOWS) meters[name] = shapeGoUsageMeter(usage[name], name);
++  return {
++    ok: true,
++    source: "usage-api",
++    product: "go",
++    productLabel: "OpenCode Go",
++    priceLabel: "",
++    meters,
++    month: meters.monthly,
+   };
+ }
+ 
+--- a/lib/host.js
++++ b/lib/host.js
+@@ -20,6 +20,7 @@
+   computeBadge,
+   dateKeyFromSec,
+   microToDollars,
++  pickPrimaryBalance,
+   resolveRange,
+   safeErrorMessage,
+   shapeDeepSeekBalance,
+@@ -29,6 +30,7 @@
+   shapeGlmQuota,
+   shapeGoModels,
+   shapeGoStatus,
++  shapeGoUsage,
+   shapeMimoBalance,
+   shapeMimoPlan,
+   shapeMimoUsage,
+@@ -613,7 +615,7 @@
+     ok: true,
+     isAvailable: infos.some((info) => info.total > 0),
+     infos,
+-    primary: infos[0] ?? null,
++    primary: pickPrimaryBalance(infos),
+     source: "platform",
+   };
+ }
+@@ -712,11 +714,11 @@
+ }
+ 
+ async function fetchGoStatus(runtime, key) {
+-  const payload = await fetchJson("https://opencode.ai/console/api/go/status", {
++  const payload = await fetchJson("https://opencode.ai/inference/go/v1/usage", {
+     headers: { authorization: `Bearer ${key}` },
+     timeoutMs: 15_000,
+   });
+-  return shapeGoStatus(payload);
++  return shapeGoUsage(payload);
+ }
+ 
+ async function fetchGoUsage(runtime, key) {
+@@ -757,20 +759,9 @@
+     };
+   }
+ 
+-  const statusTask = cached(runtime, "go:status", 60_000, force, () => fetchGoStatus(runtime, keyHit.value));
+-  const usageTask =
+-    options.usage === false || !runtime.config.goUsage
+-      ? Promise.resolve(null)
+-      : cached(runtime, "go:usage:30d", 300_000, force, () => fetchGoUsage(runtime, keyHit.value));
+-  const activityTask =
+-    options.usage === false || !runtime.config.goUsage || !runtime.config.autoCalibrate
+-      ? Promise.resolve(null)
+-      : cached(runtime, "go:activity", 300_000, force, () => fetchGoActivity(runtime, keyHit.value));
+-  const [statusR, usageR, activityR] = await Promise.all([
+-    settle(statusTask),
+-    settle(usageTask),
+-    settle(activityTask),
+-  ]);
++  const statusR = await settle(
++    cached(runtime, "go:status", 60_000, force, () => fetchGoStatus(runtime, keyHit.value)),
++  );
+ 
+   let status;
+   if (statusR.ok && statusR.value) {
+@@ -779,48 +770,14 @@
+     status = errorView(statusR.ok ? new QuotaError("Go 额度读取失败", "protocol") : statusR.error, "opencode");
+   }
+ 
+-  let models;
+-  if (!runtime.config.goUsage) {
+-    models = { ok: false, code: "disabled", error: "Go 分模型用量已在设置中关闭" };
+-  } else if (options.usage === false) {
+-    models = { ok: true, skipped: true, rows: [], configured: [], unconfigured: [] };
+-  } else if (usageR.ok && usageR.value) {
+-    const autoLimits = Object.fromEntries(
+-      Object.entries(runtime.autoQuotas).map(([id, value]) => [id, value.limit]),
+-    );
+-    const shaped = shapeGoModels(usageR.value, {
+-      limits: runtime.config.modelQuotas,
+-      autoQuotas: autoLimits,
+-      manualQuotas: runtime.config.modelQuotas,
+-      focus: GO_FOCUS_MODELS,
+-      currentModel: current,
+-    });
+-    const periodCost = activityR.ok ? activityR.value?.periodCost ?? null : null;
+-    const calibrated = calibrateGoModels(shaped, status, {
+-      autoCalibrate: runtime.config.autoCalibrate,
+-      periodCost,
+-    });
+-    if (calibrated.calibration?.applied) {
+-      const id = calibrated.calibration.model;
+-      const limit = calibrated.calibration.candidate;
+-      const previous = runtime.autoQuotas[id];
+-      if (!previous || previous.limit !== limit) {
+-        runtime.autoQuotas[id] = {
+-          limit,
+-          calibratedAt: Date.now(),
+-          periodStart: status.access?.startsAt ?? null,
+-        };
+-        saveState(runtime.stateFile, runtime);
+-      }
+-    }
+-    models = { ...calibrated, ok: true, period: "30d", periodCost };
+-  } else {
+-    models = errorView(usageR.ok ? new QuotaError("Go 分模型用量读取失败", "protocol") : usageR.error, "opencode");
+-  }
+-
+   return {
+     status,
+-    models,
++    // The official /usage endpoint only provides the three account-wide
++    // windows. Per-model data came from the old Console API, which no longer
++    // accepts this API key; hide that card instead of showing a stale 403.
++    models: status.ok
++      ? { ok: true, skipped: true, rows: [], configured: [], unconfigured: [] }
++      : { ok: false, code: status.code, error: status.error },
+     consoleUrl: "https://opencode.ai/console",
+     usageUrl: "https://opencode.ai/console/activity/usage",
+     credentials: { key: true },

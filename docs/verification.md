@@ -1,5 +1,24 @@
 # 验证记录
 
+## 2.0.4 四插件适配持久化（2026-12-18）
+
+环境：macOS arm64、PowerShell 7.7.1、Node.js v26.0.0、官方 DSH 0.3.0-rc.4（套件测试基准仍为 0.3.0-rc.2，版本提示按预期出现）。所有安装/迁移测试只使用 macOS `/private/tmp` 下的随机 `DSH_HOME`；未用真实用户 profile 运行安装脚本。
+
+| 检查 | 结果 |
+|---|---|
+| 适配前官方 v2.0.3 固定包基线（同一轮修复材料实测） | 配额余额主钱包 4/6 通过、2 失败（零余额钱包排在首位时误选）；鲸鱼宠物庆祝/记账 2/23 通过、21 失败。证明旧公开文件确有回归。 |
+| `python3 tests/audit.py` | PASS，退出 0：10,518 文件、17 插件、6 组件、32 选区 lock、89 顶层第三方包，0 敏感/个人路径发现。新增精确核对 12 个适配文件 SHA-256、四 pin 的 `previousSha256`/新哈希/patchSource、32 份 lock 的 SHA-512 integrity、关键行为标记，并扫描 `docs/patches`、`tests/plugins`、新测试工具。 |
+| `python3 tools/run-plugin-tests.py` | PASS，退出 0：只从新公开载荷临时隔离解出文件，运行 4 个测试文件共 **34/34**：余额主钱包 6 项、Go usage 契约 3 项（三窗口百分比、拒绝非法值、host/client 接入）、布局/启动静态合同 2 项、鲸鱼宠物 23 项。 |
+| pnpm 11.28.5 冻结锁物化（独立 QA 在隔离目录执行，新载荷的 canonical full lock：`core+opencode+pet+win-voice-notify+win-local-llm.yaml`） | PASS：`install --frozen-lockfile --ignore-scripts` 退出 0，按新载荷固定包与锁文件解析 91 个包，用时 1 分 28.3 秒；随后以 `--frozen-lockfile --ignore-scripts --offline` 在另一空目录重复物化退出 0、91/91 复用本机隔离 store、1.1 秒。验证未接触真实 DSH profile。 |
+| `pwsh -NoProfile -File tests/v2-pure.ps1` | PASS，退出 0：组件选择/模块键、快照往返/篡改拒绝、pin 归属/共享引用/链接/原始归档及回滚故障注入。 |
+| `pwsh -NoProfile -File tests/official-home-install.ps1`（无 ElectronArchive） | PASS，退出 0：用官方 DSH 0.3.0-rc.4 + 新载荷在隔离 `DSH_HOME` 完成 core 11 → 重复安装幂等 → +opencode 12 → +warm-collab 13 → Verify → v2.0.0 marker 升级保留组件 → Rollback；本项未安装桌宠/Electron。 |
+| `pwsh -NoProfile -File tests/official-home-install.ps1 -ElectronArchive <macOS arm64 官方 Electron 45.1.0 归档>` | PASS，退出 0：在隔离 `DSH_HOME` 额外覆盖 core → +opencode → 预存用户桌宠副本后 +pet 14（官方 Electron SHA-256 精确匹配 `002b71ef…8b0f3b`、120,939,367 字节）→ 桌宠归属/异常快照拒绝 → 卸载 pet 保留 core/opencode 与用户副本 → 重装恢复 → warm-collab 15 → Verify → 整树 Rollback。只验证安装/卸载/恢复文件与进程可执行位，不是图形桌宠实机行为验收。 |
+| `pwsh -NoProfile -File tests/v2-provenance.ps1` | PASS，退出 0：既有本地链接安装/组件移除/回滚存活；overwritten 原版恢复、semver 冲突拒绝、created 模块闭包保留与 scoped 同 scope 处理。 |
+| `pwsh -NoProfile -File tests/voice-migration.ps1` | PASS，退出 0：退役语音插件迁移不触碰无关 profile 数据。 |
+| Windows x64 离线构建输入 | 官方 `electron-v45.1.0-win32-x64.zip` 下载后 SHA-256 精确等于 `55eaba17…2ccbe2`（158,224,448 字节）；离线包由 `tools/pack-release.py --electron-archive` 内嵌同一归档。Windows 本机完整安装/卸载生命周期仍未在本轮实机执行，需以推送后的 GitHub Actions 静态结果为准。 |
+
+补丁归档与固定包来源、旧 pin 哈希及行为说明见 [便携修复](portability.md)。本轮没有重新宣称 Windows 实机验收、第三方作者评审通过或真实付费账号在线探测；第三方 PR 是独立贡献流程，不阻塞本套件发布。
+
 ## 2.0.2 升级回归
 
 - 在装有官方 DSH 0.3.0-rc.2 的机器上，用 `pwsh -NoProfile -File tests/upgrade-v14.ps1 -PreviousKit <已解压的1.4.0目录> -ElectronArchive <本平台Electron归档>` 测试默认升级。另分别加上 `-ExplicitPet`、`-IntermediateKit <已解压的2.0.1目录>` 和 `-CheckReadoption`，覆盖显式安装、中转升级修复和保留用户副本。

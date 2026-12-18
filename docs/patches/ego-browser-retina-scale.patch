@@ -1,0 +1,25 @@
+--- a/runtime/PATCHES.md
++++ b/runtime/PATCHES.md
+@@ -41,6 +41,7 @@
+ | `runtime/ego-linux/src/tabs.mjs` | `listTabs()` 的无 browserContextId 分支同时接受 `openerId` 在 `scope.targetIds` 中的页面 | issue #104：`target=_blank` / `window.open()` 打开的标签不经过 `createTab()`，原逻辑永远列不出、也切不过去 |
+ | `runtime/ego-browser/dist/out/index.js` | `Page.javascriptDialogOpening` 事件立即 `Page.handleJavaScriptDialog({accept:false})` 兜底 | issue #104：原生 alert/confirm 只记账不作答会阻塞 renderer，后续 `Runtime.evaluate` / `Input.dispatchMouseEvent` 全部超时；默认 dismiss 是安全行为，调用方仍可自行替换 `window.confirm` |
+ | `runtime/ego-linux/src/chrome.mjs` | `neutralizeZoom()` 冷启动前同时写 `credentials_enable_service=false` / `profile.password_manager_enabled=false`；`EGO_LINUX_DISABLE_PASSWORD_MANAGER=0` 可恢复 | 保存密码气泡是 Chrome 原生 UI，CDP/ego_dialog 无法关闭，弹出期间页面/screencast 可能冻结；agent 专用 profile 默认关闭密码管理器，cookie/登录态不受影响 |
++| `runtime/ego-linux/src/chrome.mjs` | `LAUNCH_FLAGS` 中 `--force-device-scale-factor=1` 仅非 darwin 加入（`process.platform === "darwin" ? [] : [...]`） | macOS Retina 上强制 DPR=1 让整个 Chrome UI 以半分辨率渲染（发糊、像另一个低清软件）；macOS 窗口几何本就按 point 计，去掉后 CSS 视口仍 1280px（实测 innerWidth 1280、dpr 2），只是恢复系统原生 2x 清晰度。回归测试见 `~/Desktop/ego-scale-regression.test.mjs` |
+ | （其余 runtime 文件）| 与 vendoring 时一致 | 无后续本地改动 |
+ 
+ ## 说明
+--- a/runtime/ego-linux/src/chrome.mjs
++++ b/runtime/ego-linux/src/chrome.mjs
+@@ -84,7 +84,11 @@
+   // Without this the desktop's HiDPI scaling (1.5x here) shrinks the CSS
+   // viewport — a 1280px window lays out as 853px — so page content the agent
+   // expects on screen falls below the fold.
+-  "--force-device-scale-factor=1",
++  // NOT on macOS: Chrome's window geometry is already in points there, so the
++  // CSS viewport stays 1280px without the flag; forcing DPR=1 on a Retina
++  // display renders the whole Chrome UI at half size and blurry, looking like
++  // a different app. Let macOS use its native backing scale (2x) instead.
++  ...(process.platform === "darwin" ? [] : ["--force-device-scale-factor=1"]),
+   // "Chrome didn't shut down correctly — Restore pages?". Two things keep it
+   // away, covering different halves: the graceful Browser.close in stopBrowser()
+   // stops the profile *earning* the mark, and clearStaleCrashMark() clears a

@@ -1,5 +1,14 @@
 # 更新记录
 
+## 2.0.4 · 2026-12-18
+
+- 将四个内置插件的 12 个本机适配持久纳入公开载荷：由套件重打对应 pinned tgz、更新全部 32 份选区 lock 的 integrity 与 manifest 哈希；插件版本号保持 `dsh-ego-browser 0.17.2`、`dsh-quota-dashboard 0.2.5`、`dsh-opencode-go 0.7.0`、`whale-girl 0.2.3`。不再依赖手工覆盖 `node_modules`。
+- `dsh-ego-browser`：macOS 不再强制 `--force-device-scale-factor=1`，保留 Retina 原生清晰度；Windows/Linux 的启动参数不变。补丁见 [Retina 缩放适配](docs/patches/ego-browser-retina-scale.patch)。
+- `dsh-quota-dashboard`：DeepSeek 余额卡按“有余额的钱包”选择主钱包，不再随 `balance_infos` 返回顺序在 CNY/USD 间漂移或误报不可用；OpenCode Go 改用官方 usage 接口的三窗口百分比，未提供金额时保持 `null`，不再显示失效的旧 Console 分模型卡。补丁见 [余额与用量适配](docs/patches/quota-dashboard-usage-api-wallet.patch)。
+- `dsh-opencode-go`：补回三处 DSH 布局兼容规则。侧栏额度卡在 footer 操作区独占一行、保持 264px 满宽并保留进度条；原生输入区 dock 窄于 699px 时隐藏重复的内联汇总；原生控制行不宽于 543px 时让出控制行并隐藏额外用量胶囊（侧栏额度卡不受影响）。补丁见 [DSH 布局兼容](docs/patches/opencode-go-dsh-layout-compat.patch)。
+- `whale-girl`：只有用户可见主会话的一轮完整工作成功结束才记一次任务并庆祝；同一轮内的工具作业、子代理、失败、取消、阻塞或截断的回合不再误计数/欢呼，服务端可撤销庆祝窗口并隔离各会话；保留原有 DSH 0.3 路由适配并同步重建浏览器 bundle。补丁见 [完成庆祝修复](docs/patches/whale-girl-celebrate-on-complete.patch)。
+- 新增隔离载荷回归测试与精确适配字节审计。发布资产仍为普通跨平台包、Windows x64 离线包与 SHA-256 校验文件；已选组件、个人设置与运行数据的安装行为不变。
+
 ## 2.0.3 · 2026-12-18
 
 - 安装和 Verify 不再要求 DSH 与测试基准版本完全一致。版本不同时显示提示并继续，Verify 显示实际检测到的版本。

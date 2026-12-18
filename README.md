@@ -1,18 +1,20 @@
-# DSH Environment Kit 2.0.3
+# DSH Environment Kit 2.0.4
 
 套件以官方 DeepSeek Harness `0.3.0-rc.2` 为测试基准。其他版本会显示提示，安装和校验仍会继续。共享 payload 支持 **Windows x64** 与 **macOS arm64**；新装默认只装跨平台核心 11 个插件。
 
 > 本版本为本机 Mac 参考清单的重构：**私有 `@local/dsh-anchored-standard-preset` 不属于公开 kit**；`dsh-computer-use-win` 因官方 DSH 原生电脑操控而退役，旧版升级会自动清理。
 
-## 2.0.3 升级说明
+## 2.0.4 升级说明
 
-已在 macOS arm64 上使用 DSH `0.3.0-rc.4` 验证核心组件的安装、校验与回滚。版本提示不要求降级。插件依赖冲突、文件损坏或备份不完整仍会中止相关操作。
+- 本版把此前仅存在于本机运行目录的四插件适配持久化到公开固定包：`dsh-ego-browser` 的 macOS Retina 缩放、`dsh-quota-dashboard` 的主钱包选择与官方 Go 用量展示、`dsh-opencode-go` 的三处 DSH 布局兼容、`whale-girl` 的“仅完整回合庆祝并记任务”修复。**四个插件仍使用原上游版本号；套件重打的固定包与旧哈希不同**，逐项来源、补丁与验证见 [更新记录](CHANGELOG.md) 和 [插件适配归档](docs/patches/)。
+- 从 2.0.3 升级时请完全退出 DSH，再用 2.0.4 安装器重装。安装器会以新固定包更新内置插件、活动锁与 manifest 哈希；设置的默认值合并规则、个人配置、会话、桌宠位置和运行数据保持原有行为。不要只在旧版上手工替换 `node_modules`，否则包管理器重建依赖或后续校验仍可能回到旧内容。
+- 基准兼容提示、依赖冲突/损坏/备份不完整时的中止与回滚规则沿用 2.0.3：版本不同只提示并继续，实际依赖冲突或哈希不匹配仍拒绝。本版验证范围与环境见 [验证说明](docs/verification.md)。
 
-[下载 2.0.3](https://github.com/SparklingAstronaut/dsh-env-kit/releases/tag/v2.0.3) · [更新记录](CHANGELOG.md)
+[下载 2.0.4](https://github.com/SparklingAstronaut/dsh-env-kit/releases/tag/v2.0.4) · [更新记录](CHANGELOG.md)
 
 退出 DSH 后，解压新版并按下方步骤安装。请保留原数据目录和 `env-kit-backups`。从 1.4 升级时，安装器会自动迁移已启用的桌宠，无需再次指定 `-WithPet`。首次迁移需要对应平台的 Electron，Windows 离线包已包含它。
 
-如果此前升级到 2.0.1 后桌宠无法卸载，请用 2.0.3 重新安装并运行 Verify。安装器会核对旧版记录和原始快照。如果无法确认归属，安装会停止，请保留备份和报错信息，避免手工删除桌宠目录。
+如果此前升级到 2.0.1 后桌宠无法卸载，请用 2.0.4 重新安装并运行 Verify。安装器会核对旧版记录和原始快照。如果无法确认归属，安装会停止，请保留备份和报错信息，避免手工删除桌宠目录。
 
 ## 组件
 
@@ -91,9 +93,10 @@
 
 ```sh
 python3 tests/audit.py
+python3 tools/run-plugin-tests.py
 ```
 
-`tests/audit.py` 校验 manifest format 2、17 个 pinned 插件（组件归属 11+1+2+1+1+1）、组件 modules 完整覆盖、所有选区 lock、无敏感/个人路径、无 anchored/computer-use-win。
+`tests/audit.py` 校验 manifest format 2、17 个 pinned 插件（组件归属 11+1+2+1+1+1）、组件 modules 完整覆盖、所有选区 lock、无敏感/个人路径、无 anchored/computer-use-win；2.0.4 起还精确核对 12 个插件适配文件的 SHA-256、对应固定包与 32 份 lock integrity，并检查关键行为标记。`tools/run-plugin-tests.py` 只从公开载荷的临时解包目录加载插件，不读取真实 DSH profile：覆盖余额主钱包、官方 Go usage 解析、三处 OpenCode 布局规则、Retina 启动参数，以及鲸鱼宠物 23 项完成庆祝/记账行为。CI 的 static 任务会运行这两项。
 
 使用 `pwsh -NoProfile -File tests/warm-collab.ps1` 测试安装、增量升级、故障恢复、卸载、重装与回滚。可附加 `-PreviousKit <旧版套件绝对路径>`，从该版本的默认安装开始升级。`tests/v2-provenance.ps1` 另行验证已有本地链接的生命周期。
 

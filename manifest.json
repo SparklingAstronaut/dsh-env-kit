@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "version": "2.0.3",
+  "version": "2.0.4",
   "hostVersion": "0.3.0-rc.2",
   "platforms": [
     "win32-x64",
@@ -8,7 +8,7 @@
   ],
   "payload": {
     "file": "vendor/plugins-shared.zip",
-    "sha256": "a774a92badbc1848e42565bf1344fa51f59e19d7af336e53839153d4baa6cc46"
+    "sha256": "6a3462f8258adca0d091d2d3d4fb4f51b07c0066955777e7a6d90f36455169f5"
   },
   "officialBundles": [
     "@deepseek-ai/dsh-base",
@@ -218,10 +218,13 @@
       "name": "dsh-ego-browser",
       "version": "0.17.2",
       "source": "file:./pinned-packages/dsh-ego-browser-0.17.2.tgz",
-      "sha256": "3ee3250bd2c1de75896ed2dda39c2e0f5ea92eff6d0dacde33781e555e9628d5",
+      "sha256": "32caad0a9072f15de2ef6a3b22ea529c82b1010b1d5f8f68e41d16879631683e",
       "updatePolicy": "manual-versioned-archive",
       "repository": "https://github.com/omdsh-dev/dsh-ego-browser",
-      "component": "core"
+      "component": "core",
+      "previousSha256": "3ee3250bd2c1de75896ed2dda39c2e0f5ea92eff6d0dacde33781e555e9628d5",
+      "patchSource": "docs/patches/ego-browser-retina-scale.patch",
+      "note": "Kit 2.0.4 repackage adds macOS retina scale compatibility: keep native device scale instead of forcing DPR=1; Windows/Linux launch flags unchanged."
     },
     {
       "name": "dsh-paste-spill",
@@ -237,9 +240,12 @@
       "version": "0.2.5",
       "component": "core",
       "source": "file:./pinned-packages/dsh-quota-dashboard-0.2.5.tgz",
-      "sha256": "6d6d89dee40ea52dc67afec2ae83911dcc164be006d6ba8e63c7887c6578e0af",
+      "sha256": "01b29121e751bd96de53526d09307a05848ce3632d3e21a64430c8f480b2614b",
       "updatePolicy": "manual-versioned-archive",
-      "repository": "https://github.com/bricika/dsh-quota-dashboard"
+      "repository": "https://github.com/bricika/dsh-quota-dashboard",
+      "previousSha256": "6d6d89dee40ea52dc67afec2ae83911dcc164be006d6ba8e63c7887c6578e0af",
+      "patchSource": "docs/patches/quota-dashboard-usage-api-wallet.patch",
+      "note": "Kit 2.0.4 repackage picks the funded wallet as primary regardless of API order and adds official OpenCode Go usage-API percentage display."
     },
     {
       "name": "dsh-suggest-ghost",
@@ -266,9 +272,12 @@
       "version": "0.7.0",
       "component": "opencode",
       "source": "file:./pinned-packages/dsh-opencode-go-0.7.0.tgz",
-      "sha256": "c267f18601963efbcfaf67d335c28f81b65c343f47dc878d42ede004332c857f",
+      "sha256": "09290c3c4d327afa172a4a582606eeb7d352ac49214192b76c9ebf7b1b4a5cac",
       "updatePolicy": "manual-versioned-archive",
-      "repository": "https://github.com/Duskriver/dsh-opencode-go"
+      "repository": "https://github.com/Duskriver/dsh-opencode-go",
+      "previousSha256": "c267f18601963efbcfaf67d335c28f81b65c343f47dc878d42ede004332c857f",
+      "patchSource": "docs/patches/opencode-go-dsh-layout-compat.patch",
+      "note": "Kit 2.0.4 repackage adds three DSH layout compatibility rules: wrap the sidebar quota card at full width, hide the inline summary below 699px in the native composer dock, and hide the extra usage pill below 543px while excluding the sidebar card."
     },
     {
       "name": "dsh-whale-desktop-integration",
@@ -292,13 +301,15 @@
       "name": "whale-girl",
       "version": "0.2.3",
       "source": "file:./pinned-packages/whale-girl-0.2.3-dsh030-auth.tgz",
-      "sha256": "652c6e2d791093a228580a3c4c35e58b54c4c2d6ed8c71f49ea06b86d2b95eb9",
+      "sha256": "34399ce430deab373c0abfa69759fc4e0e1f4b6ac44eb8037948c1f0093801c4",
       "updatePolicy": "manual-versioned-archive",
       "repository": "https://github.com/vlln/whale-girl",
       "sourceRepository": "https://github.com/SparklingAstronaut/whale-girl",
       "sourceCommit": "e27534871faf45a2d033c145b0ca01ea31ba190e",
-      "note": "Local fork makes pet HTTP routes anonymously reachable for DSH 0.3 desktop integration.",
-      "component": "pet"
+      "note": "Kit 2.0.4 repackage preserves the previous DSH 0.3 anonymous-route adaptation and adds completed-turn-only celebration and task ledger fixes; sourceCommit is the earlier baseline and does not contain the new six-file adaptation (see patchSource). The browser bundle was rebuilt from the patched client modules.",
+      "component": "pet",
+      "previousSha256": "652c6e2d791093a228580a3c4c35e58b54c4c2d6ed8c71f49ea06b86d2b95eb9",
+      "patchSource": "docs/patches/whale-girl-celebrate-on-complete.patch"
     },
     {
       "name": "dsh-voice-notify",
@@ -385,6 +396,17 @@
     "companions/whale-desktop/lib/render/window.mjs",
     "companions/whale-desktop/render/renderer.js",
     "companions/whale-desktop/render/index.html",
-    "companions/whale-desktop/render/preload.cjs"
+    "companions/whale-desktop/render/preload.cjs",
+    "dsh-ego-browser/runtime/PATCHES.md",
+    "dsh-ego-browser/runtime/ego-linux/src/chrome.mjs",
+    "dsh-quota-dashboard/lib/client.js",
+    "dsh-quota-dashboard/lib/data.js",
+    "dsh-quota-dashboard/lib/host.js",
+    "dsh-opencode-go/lib/client.js",
+    "whale-girl/lib/client.js",
+    "whale-girl/lib/client/index.mjs",
+    "whale-girl/lib/client/logic.mjs",
+    "whale-girl/lib/src/activity.mjs",
+    "whale-girl/lib/src/session-events.mjs"
   ]
 }
