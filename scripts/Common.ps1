@@ -210,6 +210,12 @@ function Get-PinHistory($DshHome,$Marker,$Plugin,$Pin) {
         if ((Test-Member $Marker 'pinCleanup') -and $Marker.pinCleanup -contains $Pin.sha256) { return }
         if ($Marker.payloadSha256 -eq $Pin.payloadSha256) {
             if ($Marker.layout -ne 'official-home' -or ((Test-Member $Marker 'linkedWarmCollab') -and $Marker.linkedWarmCollab -and $name -eq 'dsh-warm-collab')) { return }
+            if (!(Test-Member $Marker 'installedPlugins') -or !(Test-Member $Marker 'pluginProvenance')) {
+                # v1.x markers have no plugin provenance map. previousPins only
+                # names archives shipped by those releases; a byte match plus
+                # the caller's reference checks establishes safe cleanup.
+                return [pscustomobject]@{state='legacy-kit'}
+            }
             if ($Marker.installedPlugins -contains $name -and (Test-Member $Marker.pluginProvenance $name)) {
                 return $Marker.pluginProvenance.$name
             }
@@ -245,7 +251,7 @@ function Get-OldPinActions($DshHome,$Marker,$Manifest,$Package) {
             if (Test-PinReferenced $profileDir $Package (Join-Path $profileDir $rel) $replacing) { continue }
             try { $prov=Get-PinHistory $DshHome $Marker $plugin $pin }
             catch { Write-Warning "Cannot verify ownership, preserving $rel"; continue }
-            if (!$prov -or $prov.state -notin 'kit-created','preexisting') { continue }
+            if (!$prov -or $prov.state -notin 'kit-created','preexisting','legacy-kit') { continue }
             $original=$null
             if ($prov.state -eq 'preexisting') {
                 if ($prov.kitPinRel -cne $rel -or $prov.originalKitPinExisted -isnot [bool]) { continue }
@@ -255,6 +261,18 @@ function Get-OldPinActions($DshHome,$Marker,$Manifest,$Package) {
                 }
             }
             [pscustomobject]@{pin=$pin;original=$original}
+        }
+    }
+}
+function Get-LegacyPinActions($ProfileDir,$Manifest,$PluginProv) {
+    foreach ($plugin in $Manifest.plugins) {
+        if (!(Test-Member $plugin 'previousPins')) { continue }
+        $prov=$PluginProv[$plugin.name]
+        if (!$prov -or $prov.state -ne 'legacy-kit') { continue }
+        foreach ($pin in $plugin.previousPins) {
+            if ($pin.source -eq $plugin.source -or $prov.originalSpec -cne $pin.source) { continue }
+            if (!(Test-PinBytes (Join-Path $ProfileDir (Get-PinRel $pin)) $pin)) { continue }
+            [pscustomobject]@{pin=$pin;original=$null}
         }
     }
 }

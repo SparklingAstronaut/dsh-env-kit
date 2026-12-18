@@ -203,6 +203,23 @@ if (!$script:KitIsWindows) {
     Assert-That (Test-IsLink $arc) 'archive link survives removal'
     Assert-Hash $original $prior.sha256
 }
+# A v1.x marker has no plugin maps; a hash-verified previous pin declared in
+# the catalog is still owned by the kit (legacy-kit path, e.g. v1.4 -> 2.0.x).
+$whale=$catalog.plugins | Where-Object name -eq 'dsh-whale-desktop-integration'
+$wprior=$whale.previousPins[0]
+$warc=Join-Path $desktopPins (Get-PinRel $wprior)
+Set-Content -LiteralPath $warc 'whale-fixture'
+$wprior.sha256=(Get-FileHash $warc).Hash
+$wpkg=[pscustomobject]@{dependencies=[pscustomobject]@{'dsh-whale-desktop-integration'=$wprior.source}}
+$legacyRecord=[pscustomobject]@{layout='official-home';payloadSha256=$wprior.payloadSha256}
+Assert-That (@(Get-OldPinActions $homePins $legacyRecord $catalog $wpkg).Count -eq 1) 'v1 legacy marker owns historical whale archive'
+Set-Content -LiteralPath $warc 'personal-whale'
+Assert-That (@(Get-OldPinActions $homePins $legacyRecord $catalog $wpkg).Count -eq 0) 'changed whale archive is not owned'
+Set-Content -LiteralPath $warc 'whale-fixture'
+$wprov=[ordered]@{'dsh-whale-desktop-integration'=[pscustomobject]@{state='legacy-kit';originalSpec=$wprior.source}}
+Assert-That (@(Get-LegacyPinActions $desktopPins $catalog $wprov).Count -eq 1) 'legacyMac provenance owns historical whale archive'
+$wprov['dsh-whale-desktop-integration'].originalSpec='file:./pinned-packages/custom.tgz'
+Assert-That (@(Get-LegacyPinActions $desktopPins $catalog $wprov).Count -eq 0) 'changed legacy originalSpec is not removed'
 Write-Output 'PASS: pin ownership, shared references, links and original archives.'
 Remove-Tree $work
 Write-Output 'PASS: v2 selection, module keys, snapshot roundtrip/tamper checks.'

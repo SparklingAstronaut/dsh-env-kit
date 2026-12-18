@@ -279,7 +279,14 @@
       "baseVersion": "1.1.6",
       "patchSource": "docs/patches/whale-settings-icons.patch",
       "note": "Kit 2.0.0 shared cross-platform source repackage (includes macOS-verified portable fixes).",
-      "component": "pet"
+      "component": "pet",
+      "previousPins": [
+        {
+          "payloadSha256": "a93da5477fe238b1a761adb5c51503fbb75d1eb6a2193759665f07ddfc167d88",
+          "source": "file:./pinned-packages/dsh-whale-desktop-integration-1.1.7-kit-1.1.0.tgz",
+          "sha256": "04710081fa2c72f09359cca57ddce3605b4bc8a78dd9e061933102ed5fa17eb4"
+        }
+      ]
     },
     {
       "name": "whale-girl",

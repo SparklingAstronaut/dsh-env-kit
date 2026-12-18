@@ -152,6 +152,10 @@ try {
     foreach ($p in $finalPlugins) {
         Set-Member $existing.dependencies $p.name $p.source
     }
+    $legacyPinActions=@(Get-LegacyPinActions $profileDir $manifest $pluginProv)
+    foreach ($action in $legacyPinActions) {
+        if (@($pinActions | Where-Object { $_.pin.source -ceq $action.pin.source -and $_.pin.sha256 -eq $action.pin.sha256 }).Count -eq 0) { $pinActions=@($pinActions)+@($action) }
+    }
     $pinCleanup=@(Invoke-OldPinActions $pinActions $profileDir $existing $oldMarker)
     $bundleList=@($manifest.officialBundles)
     foreach ($p in $finalPlugins) { if ($bundleList -notcontains $p.name) { $bundleList += $p.name } }
