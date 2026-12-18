@@ -1,16 +1,18 @@
-# DSH Environment Kit 2.0.2
+# DSH Environment Kit 2.0.3
 
-面向官方 DeepSeek Harness `0.3.0-rc.2` 的可组合跨平台套件。共享 payload 支持 **Windows x64** 与 **macOS arm64**；新装默认只装跨平台核心 11 个插件。
+套件以官方 DeepSeek Harness `0.3.0-rc.2` 为测试基准。其他版本会显示提示，安装和校验仍会继续。共享 payload 支持 **Windows x64** 与 **macOS arm64**；新装默认只装跨平台核心 11 个插件。
 
 > 本版本为本机 Mac 参考清单的重构：**私有 `@local/dsh-anchored-standard-preset` 不属于公开 kit**；`dsh-computer-use-win` 因官方 DSH 原生电脑操控而退役，旧版升级会自动清理。
 
-## 2.0.2 升级说明
+## 2.0.3 升级说明
 
-[下载 2.0.2](https://github.com/SparklingAstronaut/dsh-env-kit/releases/tag/v2.0.2) · [更新记录](CHANGELOG.md)
+已在 macOS arm64 上使用 DSH `0.3.0-rc.4` 验证核心组件的安装、校验与回滚。版本提示不要求降级。插件依赖冲突、文件损坏或备份不完整仍会中止相关操作。
+
+[下载 2.0.3](https://github.com/SparklingAstronaut/dsh-env-kit/releases/tag/v2.0.3) · [更新记录](CHANGELOG.md)
 
 退出 DSH 后，解压新版并按下方步骤安装。请保留原数据目录和 `env-kit-backups`。从 1.4 升级时，安装器会自动迁移已启用的桌宠，无需再次指定 `-WithPet`。首次迁移需要对应平台的 Electron，Windows 离线包已包含它。
 
-如果此前升级到 2.0.1 后桌宠无法卸载，请用 2.0.2 重新安装并运行 Verify。安装器会核对旧版记录和原始快照。如果无法确认归属，安装会停止，请保留备份和报错信息，避免手工删除桌宠目录。
+如果此前升级到 2.0.1 后桌宠无法卸载，请用 2.0.3 重新安装并运行 Verify。安装器会核对旧版记录和原始快照。如果无法确认归属，安装会停止，请保留备份和报错信息，避免手工删除桌宠目录。
 
 ## 组件
 
@@ -76,7 +78,7 @@
 - `Uninstall` 只删除指定可选组件拥有的插件、bundle、归档；对安装前已有的 registry/scoped 插件尝试按 provenance 快照恢复。共享依赖按组件 `modules` 归属清理。
 - 安装为只增（已有旧版可选组件保留）；每次事务先创建 `env-kit-backups/<timestamp>-<guid>` 快照。原生 v2 `Rollback` 恢复到首次 v2 安装前受管树（profile、AGENTS.md、三项 skills、companion，含新建空父目录移除；`env-kit-backups` 保留）。从 v1.4 升级时 `originPolicy=pre-v2-upgrade`，只恢复到 **v2 升级前**，不虚称首次 v1 安装前。
 
-卸载前会检查外部插件的依赖及还原所需的原始备份。存在版本约束时使用官方 DSH 0.3.0-rc.2 自带的 Node 和 pnpm 内的 semver 7.8.5，无需全局安装 Node。运行时缺失、版本不匹配、依赖冲突或备份校验失败时会中止操作。请保留整个 `env-kit-backups` 目录，恢复时还需要临时空间来校验并重建文件树。
+卸载前会检查外部插件的依赖及还原所需的原始备份。存在版本约束时使用官方 DSH 自带的 Node 和 pnpm 内的 semver，无需全局安装 Node。运行时缺失、版本检查接口不可用、依赖冲突或备份校验失败时会中止操作。请保留整个 `env-kit-backups` 目录，恢复时还需要临时空间来校验并重建文件树。
 
 ## 迁移与兼容
 

@@ -8,7 +8,7 @@ trap { Write-Host ''; Write-Host $_.Exception.Message -ForegroundColor Red; Writ
 $manifest = Read-Json (Join-Path $KitRoot 'manifest.json')
 $platform = Get-KitPlatform
 $DshExe = Resolve-DshExe $DshExe
-Assert-Host $DshExe $manifest
+$null=Assert-Host $DshExe $manifest
 $DshHome = Assert-KitHomeSafe (Resolve-DshHome $DshHome)
 if (-not $Force) { Assert-KitNotRunning $DshHome } else { Write-Warning '-Force 已跳过运行进程检查；仅应作用于隔离测试/明确危险覆盖。' }
 $requested = @(Get-SelectedComponents $platform $Components $manifest -WithOpenCode:$WithOpenCode -WithWarmCollab:$WithWarmCollab -WithPet:$WithPet -WithVoiceNotify:$WithVoiceNotify -WithLocalLlm:$WithLocalLlm -WithWindowsExtras:$WithWindowsExtras -SkipDesktopPet:$SkipDesktopPet)

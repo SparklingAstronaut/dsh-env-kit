@@ -4,6 +4,11 @@ $ErrorActionPreference='Stop'
 . "$PSScriptRoot/../scripts/Common.ps1"
 $manifest=Read-Json (Join-Path $KitRoot 'manifest.json')
 function Assert-That($Condition,[string]$Message){ if ($args.Count) { throw "Unexpected assertion arguments: $args" }; if(-not $Condition){ throw "FAIL: $Message" } }
+& {
+    function Get-HostVersion { '0.3.0-rc.4' }
+    $actual=Assert-Host 'fixture' ([pscustomobject]@{hostVersion='0.3.0-rc.2'}) 3>&1
+    Assert-That ($actual[0] -is [System.Management.Automation.WarningRecord] -and $actual[-1] -eq '0.3.0-rc.4') 'different host version warns and continues'
+}
 $core=@(Get-SelectedComponents 'darwin-arm64' @() $manifest)
 Assert-That (($core -join ',') -eq 'core') 'default selection is core'
 Assert-That (((Get-SelectedComponents 'darwin-arm64' @() $manifest -WithPet) -join ',') -eq 'core,pet') 'WithPet selection'

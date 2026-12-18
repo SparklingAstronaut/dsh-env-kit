@@ -8,8 +8,8 @@ elseif ($script:KitIsMacOS) { $DshExe=Resolve-DshExe $null }
 if (-not $Force) { Assert-KitNotRunning $DshHome } else { Write-Warning '-Force 已跳过运行进程检查。' }
 $markerPath=Join-Path $DshHome '.env-kit.json'; if (-not (Test-Path -LiteralPath $markerPath -PathType Leaf)) { throw '没有 v2 安装记录。' }
 $marker=Read-Json $markerPath
-# 2.0.2 shares the 2.0.1 payload and component layout. Never assume this for other releases.
-$compatiblePatch=$manifest.version -eq '2.0.2' -and $marker.version -eq '2.0.1'
+# 2.0.1 through 2.0.3 share the same payload and component layout. Never assume this for other releases.
+$compatiblePatch=$manifest.version -eq '2.0.3' -and $marker.version -in '2.0.1','2.0.2'
 if ($marker.layout -ne 'official-home' -or ($marker.version -ne $manifest.version -and !$compatiblePatch) -or
     $marker.platform -ne $platform -or $marker.payloadSha256 -ne $manifest.payload.sha256) {
     throw '安装版本、平台或插件包不匹配，请先用当前套件安装器升级。'

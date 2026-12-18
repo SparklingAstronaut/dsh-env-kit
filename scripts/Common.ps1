@@ -124,7 +124,11 @@ function Get-AsarVersion([string]$Asar) {
 }
 function Assert-Host([string]$DshExe,$Manifest) {
     $version = Get-HostVersion $DshExe
-    if ($version -ne $Manifest.hostVersion) { throw "本套件对应官方 DSH $($Manifest.hostVersion)，你安装的是 $version。请安装对应版本后再试。" }
+    if (!$version) { throw '无法读取 DSH 版本。' }
+    if ($version -ne $Manifest.hostVersion) {
+        Write-Warning "当前 DSH $version 与测试基准 $($Manifest.hostVersion) 不同，将继续检查。"
+    }
+    return $version
 }
 function Assert-KitNotRunning([string]$DshHome) {
     $homeNorm = $DshHome.Replace('\','/').TrimEnd('/')

@@ -1,5 +1,5 @@
 ﻿# Run once with default options and once with -ExplicitPet:
-# pwsh -File tests/upgrade-v14.ps1 -PreviousKit <1.4.0-dir> -Candidate <2.0.2-dir> -ElectronArchive <native-zip>
+# pwsh -File tests/upgrade-v14.ps1 -PreviousKit <1.4.0-dir> -Candidate <2.0.3-dir> -ElectronArchive <native-zip>
 # Windows: use the extracted official 1.4.0 release and matching Windows Electron.
 # macOS: replay the actual published profile, omitting unsupported Windows extras.
 param([Parameter(Mandatory)][string]$PreviousKit,
@@ -13,7 +13,7 @@ $DshExe=Resolve-DshExe $DshExe
 function Check($ok,$msg) { if (!$ok) { throw "FAIL: $msg" } }
 $old=Read-Json (Join-Path $PreviousKit 'manifest.json')
 $new=Read-Json (Join-Path $Candidate 'manifest.json')
-Check ($old.version -eq '1.4.0' -and $new.version -eq '2.0.2') 'expected 1.4.0 -> 2.0.2'
+Check ($old.version -eq '1.4.0' -and $new.version -eq '2.0.3') 'expected 1.4.0 -> 2.0.3'
 $zip=Join-Path $PreviousKit $old.payload.file
 Assert-Hash $zip 'a93da5477fe238b1a761adb5c51503fbb75d1eb6a2193759665f07ddfc167d88'
 Assert-Hash $zip $old.payload.sha256
@@ -75,7 +75,7 @@ try {
     if ($ExplicitPet) { $params+='-WithPet' }
     Run-Kit $Candidate Install $params
     $m=Read-Json $marker
-    Check ($m.version -eq '2.0.2' -and $m.originPolicy -eq 'pre-v2-upgrade') 'upgrade policy'
+    Check ($m.version -eq '2.0.3' -and $m.originPolicy -eq 'pre-v2-upgrade') 'upgrade policy'
     Check ($m.components -contains 'pet') 'retained pet'
     if ($script:KitIsWindows) {
         Check ($m.components -contains 'win-voice-notify' -and $m.components -contains 'win-local-llm') 'Windows extras'
