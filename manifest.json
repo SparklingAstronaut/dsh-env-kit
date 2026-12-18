@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "version": "2.0.0",
+  "version": "2.0.1",
   "hostVersion": "0.3.0-rc.2",
   "platforms": [
     "win32-x64",
@@ -8,7 +8,7 @@
   ],
   "payload": {
     "file": "vendor/plugins-shared.zip",
-    "sha256": "d9ff539ab77c33b2a3ae8f9641e9fe74fcc1bf0f0a247ca30a279d2e117b996a"
+    "sha256": "a774a92badbc1848e42565bf1344fa51f59e19d7af336e53839153d4baa6cc46"
   },
   "officialBundles": [
     "@deepseek-ai/dsh-base",
@@ -312,13 +312,13 @@
     },
     {
       "name": "dsh-warm-collab",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "component": "warm-collab",
-      "source": "file:./pinned-packages/dsh-warm-collab-0.1.0-6f227db.tgz",
-      "sha256": "3100a8d89fadcadae26095edf1e78a414c536c777b817e882c1e4df215a7fcc7",
+      "source": "file:./pinned-packages/dsh-warm-collab-0.1.1-15c98e8.tgz",
+      "sha256": "bc681cbfd429cac70efc77e98bdc0d975bc16a9a8bd9005ec7634e07c7c66523",
       "updatePolicy": "manual-versioned-archive",
       "repository": "https://github.com/SparklingAstronaut/dsh-warm-collab",
-      "revision": "6f227dba906d1ae6dcd73f177897bcbf80b87327"
+      "revision": "15c98e807b625f654d22541b08a518f1e7bb89c3"
     }
   ],
   "retiredPlugins": [

@@ -1,6 +1,14 @@
 # 验证记录
 
-## 2.0.0 当前验证（2026-12-17 发布前复核）
+## 2.0.1 当前验证（2026-12-18）
+
+- 本版只把可选暖流升到 0.1.1（`15c98e8`）：包含 `a3630f2` 的过期锁回收 TOCTOU 修复和稳定化后的回归测试；同时修复 v2.0.0→v2.0.1 升级被误判为 v1 legacy 的问题。
+- `python3 tests/audit.py`：PASS，10,518 文件、17 插件、6 组件、32 选区 lock、89 顶层第三方包，0 敏感/个人路径发现。
+- macOS arm64、PowerShell 7.7.1、官方 DSH 0.3.0-rc.2：`v2-pure.ps1`、`official-home-install.ps1 -ElectronArchive <官方 45.1.0 mac 归档>`（含模拟 v2.0.0 marker 的升级回归）、`v2-provenance.ps1`、`warm-collab.ps1`、`voice-migration.ps1` 均 PASS。
+- 用已发布的 v2.0.0 ZIP 实装（`-WithOpenCode -WithWarmCollab`）→ 用 2.0.1 安装器升级：marker 2.0.1、components 仍为 core,opencode,warm-collab、originPolicy=first-v2-install、暖流 0.1.1，`Verify` 通过。
+- 2.0.0 当时未验证的边界仍同上一节（Windows 完整生命周期未实机验证；CI 不运行本机生命周期测试）。
+
+## 2.0.0 验证（2026-12-17 发布前复核）
 
 - `python3 tests/audit.py`：PASS，10,518 文件、17 插件、6 组件、32 选区 lock、89 顶层第三方包，0 敏感/个人路径发现。
 - macOS arm64、PowerShell 7.7.1、官方 DSH 0.3.0-rc.2：`tests/v2-pure.ps1`、`tests/v2-provenance.ps1`、`tests/official-home-install.ps1 -ElectronArchive <官方 45.1.0 mac 归档>`、`tests/warm-collab.ps1`、`tests/voice-migration.ps1` 均 PASS（临时 DSH_HOME，未触碰真实 profile）。

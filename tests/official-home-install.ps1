@@ -71,6 +71,24 @@ try {
     Run-Script 'Install-DSHKit.ps1' ($base + @('-WithPet','-ElectronArchive',$ElectronArchive))
     Assert-That ((Read-Json (Join-Path $comp 'position.json')).x -eq 2) 'runtime survived reinstall'
   }
+  # A v2.0.0 marker is a v2-format marker: upgrading it must keep its optional
+  # components and origin metadata instead of falling through to the v1 branch.
+  Run-Script 'Install-DSHKit.ps1' ($base + @('-WithWarmCollab'))
+  $beforeUpgrade=Read-Json (Join-Path $H '.env-kit.json')
+  $beforeComponents=@($beforeUpgrade.components | Sort-Object) -join ','
+  $beforeOrigin=$beforeUpgrade.originPolicy
+  $beforeOriginBackup=$beforeUpgrade.originBackup
+  $beforeUpgrade.version='2.0.0'
+  Write-Json (Join-Path $H '.env-kit.json') $beforeUpgrade
+  Run-Script 'Install-DSHKit.ps1' $base
+  Run-Script 'Verify-DSHKit.ps1' @('-DshHome',$H)
+  $afterUpgrade=Read-Json (Join-Path $H '.env-kit.json')
+  Assert-That ((@($afterUpgrade.components | Sort-Object) -join ',') -eq $beforeComponents) 'v2.0.0 marker upgrade retains selected components'
+  Assert-That ($afterUpgrade.originPolicy -eq $beforeOrigin) 'v2.0.0 marker upgrade keeps originPolicy'
+  Assert-That ($afterUpgrade.originBackup -eq $beforeOriginBackup) 'v2.0.0 marker upgrade keeps originBackup'
+  Assert-That ($afterUpgrade.components -contains 'warm-collab') 'warm-collab retained after v2.0.0 marker upgrade'
+  $warmPkg=Join-Path (Join-Path (Join-Path (Join-Path $H 'profiles') 'desktop') 'node_modules/dsh-warm-collab') 'package.json'
+  Assert-That ((Read-Json $warmPkg).version -eq '0.1.1') 'upgraded warm-collab is 0.1.1'
   Run-Script 'Rollback-DSHKit.ps1' @('-DshHome',$H,'-Force')
   Assert-That (-not (Test-Path -LiteralPath (Join-Path (Join-Path $H 'profiles') 'desktop'))) 'rollback removes profile'
   Assert-That (-not (Test-Path -LiteralPath (Join-Path $H '.env-kit.json'))) 'rollback removes marker'

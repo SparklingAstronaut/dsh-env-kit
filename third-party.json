@@ -1157,7 +1157,7 @@
   },
   {
     "name": "dsh-warm-collab",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "path": "profiles/desktop/node_modules/dsh-warm-collab",
     "license": "MIT",
     "licenseFiles": [

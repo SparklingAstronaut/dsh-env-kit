@@ -147,7 +147,7 @@ if ($script:KitIsWindows -or ($script:KitIsMacOS -and $IsMacOS -and [Runtime.Int
     $fakeHome=Get-CanonicalKitHome $fakeHome
     $origin=New-KitSnapshot $fakeHome
     $marker=Join-Path $fakeHome '.env-kit.json'
-    Write-Json $marker @{version='2.0.0';layout='official-home';originBackup=$origin;originPolicy='first-v2-install'}
+    Write-Json $marker @{version=$manifest.version;layout='official-home';originBackup=$origin;originPolicy='first-v2-install'}
     Set-Content (Join-Path $desktop 'new.txt') 'unsaved'
     $bytes=[IO.File]::ReadAllText($marker)
     $report=& $Pwsh -NoProfile -File (Join-Path $KitRoot 'scripts/Rollback-DSHKit.ps1') -DshHome $fakeHome -Force -TestFailpoint RollbackAfterTreeBeforeMarker

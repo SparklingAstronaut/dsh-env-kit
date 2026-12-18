@@ -46,12 +46,13 @@ try {
         $missing = @($requested | Where-Object { @($oldMarker.components) -notcontains $_ })
         if (-not $missing.Count) { $null=Test-KitInstalled $DshHome $manifest @($oldMarker.components); Write-Output '所选组件已安装且校验通过，无需重复安装。'; exit 0 }
     }
-    $legacyOfficial = ($oldMarker -and $oldMarker.version -ne $manifest.version -and $oldMarker.layout -eq 'official-home')
+    $previousV2 = $oldMarker -and $oldMarker.layout -eq 'official-home' -and (Test-Member $oldMarker 'components')
+    $legacyOfficial = ($oldMarker -and $oldMarker.version -ne $manifest.version -and $oldMarker.layout -eq 'official-home' -and -not $previousV2)
     $legacyMac = (-not $oldMarker) -and (Test-Path -LiteralPath (Join-Path $DshHome '.env-kit-mac.json') -PathType Leaf)
     $legacy = [bool]($legacyOfficial -or $legacyMac)
     $existing = $null; if (Test-Path -LiteralPath $packagePath -PathType Leaf) { $existing = Read-Json $packagePath }
     $already = @('core'); $legacyOwned = @()
-    if ($oldMarker -and $oldMarker.version -eq $manifest.version) { $already = @($oldMarker.components) }
+    if ($oldMarker -and ($oldMarker.version -eq $manifest.version -or $previousV2)) { $already = @($oldMarker.components) }
     elseif ($legacy -and $existing) {
         if ($legacyMac) { if ($existing.dshEnvKit -and $existing.dshEnvKit.plugins) { $legacyOwned = @($existing.dshEnvKit.plugins) } }
         else { $legacyOwned = @('dsh-better-sidebar','dsh-context','dsh-deepseek-chat','dsh-doublecheck','dsh-ego-browser','dsh-paste-spill','dsh-suggest-ghost','superpowers-dsh','dsh-voice-notify','dsh-local-llm-controller','dsh-whale-desktop-integration','whale-girl') }
@@ -163,7 +164,7 @@ try {
     $null=Reset-PackageManagerState $DshHome
     Set-Member $existing dshEnvKit ([ordered]@{version=$manifest.version;source='https://github.com/SparklingAstronaut/dsh-env-kit';platform=$platform;components=$final;installedPlugins=$finalNames})
     Write-Json $packagePath $existing
-    $marker=[ordered]@{version=$manifest.version;layout='official-home';linkedWarmCollab=$linkedWarm;payloadSha256=$manifest.payload.sha256;platform=$platform;components=$final;installedPlugins=$finalNames;pluginProvenance=$pluginProv;moduleProvenance=$modProv;companionState=$companionState;lockState=$lockState;backup=$backup;originBackup=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originBackup}else{$backup});originPolicy=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originPolicy}elseif($legacy){'pre-v2-upgrade'}else{'first-v2-install'});originHadProfile=$(if($oldMarker -and $oldMarker.version -eq $manifest.version){$oldMarker.originHadProfile}else{$hadProfileBefore});hadProfile=$hadProfileBefore;desktopPet=($final -contains 'pet');dshExe=$DshExe;installedUtc=[DateTime]::UtcNow.ToString('o')}
+    $marker=[ordered]@{version=$manifest.version;layout='official-home';linkedWarmCollab=$linkedWarm;payloadSha256=$manifest.payload.sha256;platform=$platform;components=$final;installedPlugins=$finalNames;pluginProvenance=$pluginProv;moduleProvenance=$modProv;companionState=$companionState;lockState=$lockState;backup=$backup;originBackup=$(if($oldMarker -and ($oldMarker.version -eq $manifest.version -or $previousV2)){$oldMarker.originBackup}else{$backup});originPolicy=$(if($oldMarker -and ($oldMarker.version -eq $manifest.version -or $previousV2)){$oldMarker.originPolicy}elseif($legacy){'pre-v2-upgrade'}else{'first-v2-install'});originHadProfile=$(if($oldMarker -and ($oldMarker.version -eq $manifest.version -or $previousV2)){$oldMarker.originHadProfile}else{$hadProfileBefore});hadProfile=$hadProfileBefore;desktopPet=($final -contains 'pet');dshExe=$DshExe;installedUtc=[DateTime]::UtcNow.ToString('o')}
     Write-Json $markerPath $marker
     if ($TestFailpoint -eq 'AfterMarkerWrite') { throw 'TestFailpoint: AfterMarkerWrite' }
     Write-Output '[4/4] 校验安装结果……'

@@ -26,4 +26,4 @@ whale-girl 来自 vlln/whale-girl（MIT），本套件使用 SparklingAstronaut/
 
 ## 暖流 · Warm Collab
 
-可选插件 [dsh-warm-collab](https://github.com/SparklingAstronaut/dsh-warm-collab) 0.1.0，独立仓库提交 `6f227dba906d1ae6dcd73f177897bcbf80b87327`。Copyright (c) 2026 Warm Collab contributors。套件仅分发运行文件和 MIT LICENSE，未打包评测数据。
+可选插件 [dsh-warm-collab](https://github.com/SparklingAstronaut/dsh-warm-collab) 0.1.1，独立仓库提交 `15c98e807b625f654d22541b08a518f1e7bb89c3`。Copyright (c) 2026 Warm Collab contributors。套件仅分发运行文件和 MIT LICENSE，未打包评测数据。

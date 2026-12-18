@@ -1,4 +1,4 @@
-# DSH Environment Kit 2.0.0
+# DSH Environment Kit 2.0.1
 
 面向官方 DeepSeek Harness `0.3.0-rc.2` 的可组合跨平台套件。共享 payload 支持 **Windows x64** 与 **macOS arm64**；新装默认只装跨平台核心 11 个插件。
 
@@ -13,13 +13,13 @@
 | `pet` | 可选 | 两平台 | whale-girl 0.2.3、dsh-whale-desktop-integration 1.1.7 + whale-desktop Electron 伴生应用 |
 | `win-voice-notify` | 可选 | 仅 win32-x64 | dsh-voice-notify 1.0.0 |
 | `win-local-llm` | 可选 | 仅 win32-x64 | dsh-local-llm-controller 2.1.3 |
-| `warm-collab` | 可选 | 两平台 | dsh-warm-collab 0.1.0 |
+| `warm-collab` | 可选 | 两平台 | dsh-warm-collab 0.1.1 |
 
 ## 暖流 · Warm Collab
 
 [暖流](https://github.com/SparklingAstronaut/dsh-warm-collab) 独立维护。默认安装和 `-WithWindowsExtras` 均不包含它。首次选择 `-WithWarmCollab` 或 `-Components warm-collab` 后，后续增量安装会保留这个选项。插件内新会话默认开启，可用输入框的三色开关单独关闭。
 
-- 全新安装使用 0.1.0 的固定运行文件（源码提交 `6f227db`），无需访问 GitHub。卸载只移除套件管理的副本，保留 `DSH_HOME/warm-collab-state.json`。
+- 全新安装使用 0.1.1 的固定运行文件（源码提交 `15c98e8`），无需访问 GitHub。卸载只移除套件管理的副本，保留 `DSH_HOME/warm-collab-state.json`。
 - 已注册的本地 link 会继续指向原仓库。套件不复制开发源码，也不接管该插件。校验会检查链接、包名、依赖与 bundle 注册。此时暖流仍算作外部依赖，活动 lock 按下方迁移规则处理。取消组件选择会保留原链接及注册。
 - 如果 link 失效，请先在 DSH 修复。完整回滚恢复首次安装前的 profile，之后新加的链接随原 profile 移至快照的 `current-after` 目录。
 
