@@ -8,7 +8,7 @@
   ],
   "payload": {
     "file": "vendor/plugins-shared.zip",
-    "sha256": "6a3462f8258adca0d091d2d3d4fb4f51b07c0066955777e7a6d90f36455169f5"
+    "sha256": "8b9f92a619a2f618d24764d1761008436fd9d7ad87469d41f0ebf53932b877a9"
   },
   "officialBundles": [
     "@deepseek-ai/dsh-base",
@@ -407,6 +407,7 @@
     "whale-girl/lib/client/index.mjs",
     "whale-girl/lib/client/logic.mjs",
     "whale-girl/lib/src/activity.mjs",
-    "whale-girl/lib/src/session-events.mjs"
+    "whale-girl/lib/src/session-events.mjs",
+    "AGENTS.md"
   ]
 }

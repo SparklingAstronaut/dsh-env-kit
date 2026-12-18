@@ -39,6 +39,14 @@ with zipfile.ZipFile(archive) as z:
     actual={p.filename for p in z.infolist() if not p.is_dir()}
     assert actual==set(expected),'Unexpected or missing payload files'
     assert not any('/._' in '/'+name or name.startswith('._') for name in actual)
+    # 2.0.4 ships the user's reviewed AGENTS.md verbatim. It is agent behavior,
+    # not plugin code; keep an exact-byte pin plus the routing prerequisite so a
+    # rebuild cannot silently regress to the older generic document.
+    agents=z.read('AGENTS.md')
+    assert len(agents)==4049 and hashlib.sha256(agents).hexdigest()=='5d33b16a3561ce95f49493fce7961b3eeecdc4575e0605bbea74796cc95dfb8b'
+    agents_text=agents.decode('utf-8')
+    for marker in ['dsh-engineering-discipline','archify-explainer','egm-local-model-policy','provider: "dsh-opencode-go"','model: "kimi-k3.1-pro"','依赖 `dsh-opencode-go` 插件（套件组件 `opencode`','未安装该插件或路由不可用时必须停下并报告','不静默换用其他 provider/model']:
+        assert marker in agents_text,('AGENTS contract marker',marker)
     for name in sorted(actual):
         parts=PurePosixPath(name).parts
         assert not (set(parts)&forbidden_dirs) and '..' not in parts

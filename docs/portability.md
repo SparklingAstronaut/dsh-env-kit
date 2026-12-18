@@ -2,6 +2,12 @@
 
 所有改动仅限所需适配，来源版本保存在 manifest 中，最终文件以 payload-files 的 SHA-256 为准。
 
+### 2.0.4 · 公开载荷中的 AGENTS.md
+
+载荷根级 `AGENTS.md` 与已审阅的本机当前版本逐字节一致（4049 字节，SHA-256 `5d33b16a…c95dfb8b`），包含简体中文偏好、工程纪律、Archify explainer 常驻规则及 EGM 本地模型路由。`payload-files.json`、`manifest.payload.sha256` 与 `tests/audit.py` 固化该内容及关键规则标记。它是 Agent 行为规则，不是插件包；安装器只在目标 `$DSH_HOME/AGENTS.md` 不存在时复制，已有个人 AGENTS.md 不会被升级覆盖。
+
+**组件依赖**：EGM 路由显式要求 `provider: "dsh-opencode-go"`、`model: "kimi-k3.1-pro"`。因此要完整使用此 AGENTS.md 的 EGM 评审路由，必须安装套件 `opencode` 组件（`-WithOpenCode` 或 `-Components core,opencode`）并配置可用的 OpenCode Go 账号。默认 core-only 没有 `dsh-opencode-go`，路由不可用时按 AGENTS.md 规则停下并报告，不静默降级到其他 provider/model。其余工程纪律、Archify 解释模式不依赖 OpenCode 插件。
+
 ### 2.0.4 · 四个固定插件的持久适配
 
 2.0.3 的公开包已经包含此前登记的套件适配（例如桌面宠物图标、Ghost 无发光与本机 fork 的 `whale-girl` 路由兼容），但不包含本轮四插件的 12 个文件修复。2.0.4 将这 12 个文件（含 `dsh-ego-browser` 的补丁说明）整体纳入公开载荷，保持插件原版本号，由套件重打对应 pinned tgz。`manifest.json` 对四个固定包记录 v2.0.3 旧 pin 的 `previousSha256`（不一定是上游未经修改的原始字节）、新 `sha256` 与 `patchSource`；`patchedFiles` 登记全部套件适配文件；32 份选区 lock 的 resolution integrity 与载荷内固定包逐一对应。其他 13 个固定包的字节与版本不变。安装器从已安装 v2.0.3 升级时只替换精确匹配 `previousSha256` 或新 `sha256` 的同名归档，其他字节一律作为未验证归档拒绝并保持环境不变；回滚快照保存替换前的旧 pin。补丁归档位于 [docs/patches](patches/)，它们是本套件维护的适配，不表示第三方作者已合并或认可。
