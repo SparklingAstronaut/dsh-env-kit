@@ -164,6 +164,130 @@ function Test-WarmCollabLink($ProfileDir,$Package,$Marker) {
     }
     return $true
 }
+# Never discover obsolete packages by glob. A catalog match alone does not
+# establish ownership: require a matching installation or its snapshot too.
+function Get-PinRel($Pin) {
+    if ($Pin.source -cnotmatch '^file:\./(pinned-packages/[a-zA-Z0-9_+.-]+\.tgz)$') { throw "Invalid pin: $($Pin.source)" }
+    return $Matches[1]
+}
+function Test-PinBytes($Path,$Pin) {
+    if ((Test-IsLink $Path) -or !(Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -eq $Pin.sha256
+}
+function Test-PinReferenced($ProfileDir,$Package,$Path,$Replacing) {
+    foreach ($field in 'dependencies','optionalDependencies','devDependencies','peerDependencies') {
+        if (!(Test-Member $Package $field)) { continue }
+        foreach ($dep in $Package.$field.PSObject.Properties) {
+            if ($field -eq 'dependencies' -and $dep.Name -eq $Replacing) { continue }
+            $ref=[string]$dep.Value -replace '^(file:|link:)',''
+            if ($ref -notmatch '\.tgz$') { continue }
+            $ref=[Uri]::UnescapeDataString($ref).Replace('\','/')
+            if (![IO.Path]::IsPathRooted($ref)) { $ref=Join-Path $ProfileDir $ref }
+            if ((Full-Path $ref) -eq (Full-Path $Path)) { return $true }
+        }
+    }
+    return $false
+}
+function Undo-KitPin($ProfileDir,$Package,$Pin,$Original) {
+    $rel=Get-PinRel $Pin
+    $path=Join-Path $ProfileDir $rel
+    if (Test-IsLink (Split-Path $path -Parent)) { throw "Linked pin directory: $rel" }
+    if ((Test-IsLink $path) -or ((Test-Path -LiteralPath $path) -and !(Test-PinBytes $path $Pin))) {
+        Write-Warning "Preserving changed or linked archive: $rel"
+        return
+    }
+    if ($Original) {
+        if ((Test-IsLink $Original) -or !(Test-Path -LiteralPath $Original -PathType Leaf)) { throw "Missing original pin: $rel" }
+        Copy-Item -LiteralPath $Original -Destination $path -Force
+    } elseif ((Test-Path -LiteralPath $path) -and !(Test-PinReferenced $ProfileDir $Package $path)) {
+        Remove-Item -LiteralPath $path -Force
+    }
+}
+function Get-PinHistory($DshHome,$Marker,$Plugin,$Pin) {
+    $name=$Plugin.name
+    $seen=@{}
+    while ($Marker -and (Test-Member $Marker 'payloadSha256')) {
+        if ((Test-Member $Marker 'pinCleanup') -and $Marker.pinCleanup -contains $Pin.sha256) { return }
+        if ($Marker.payloadSha256 -eq $Pin.payloadSha256) {
+            if ($Marker.layout -ne 'official-home' -or ((Test-Member $Marker 'linkedWarmCollab') -and $Marker.linkedWarmCollab -and $name -eq 'dsh-warm-collab')) { return }
+            if (!(Test-Member $Marker 'installedPlugins') -or !(Test-Member $Marker 'pluginProvenance')) {
+                # v1.x markers have no plugin provenance map. previousPins only
+                # names archives shipped by those releases; a byte match plus
+                # the caller's reference checks establishes safe cleanup.
+                return [pscustomobject]@{state='legacy-kit'}
+            }
+            if ($Marker.installedPlugins -contains $name -and (Test-Member $Marker.pluginProvenance $name)) {
+                return $Marker.pluginProvenance.$name
+            }
+            return
+        }
+        # Released 2.0.1 did not record the former pin. Follow only validated
+        # transaction parents, never scan unrelated backups or follow a link.
+        if (!(Test-Member $Marker 'backup') -or !$Marker.backup -or $seen.ContainsKey($Marker.backup)) { return }
+        $backup=$Marker.backup
+        $seen[$backup]=$true
+        Assert-HomeBackup $DshHome $backup
+        $bin=Join-Path $backup 'marker.bin'
+        if (!(Test-Path -LiteralPath $bin -PathType Leaf)) { return }
+        $saved=Join-Path $backup ('files/profiles/desktop/'+(Get-PinRel $Pin))
+        if (!(Test-PinBytes $saved $Pin)) { return }
+        $Marker=Read-Json $bin
+    }
+}
+function Get-OldPinActions($DshHome,$Marker,$Manifest,$Package) {
+    if (!$Marker -or !(Test-Member $Package 'dependencies')) { return }
+    $profileDir=Get-ProfileRel $DshHome
+    foreach ($plugin in $Manifest.plugins) {
+        if (!(Test-Member $plugin 'previousPins')) { continue }
+        $name=$plugin.name
+        if ((Test-IsLink (Join-Path $profileDir "node_modules/$name")) -or
+            ((Test-Member $Package.dependencies $name) -and $Package.dependencies.$name -like 'link:*')) { continue }
+        foreach ($pin in $plugin.previousPins) {
+            $rel=Get-PinRel $pin
+            if ($pin.source -eq $plugin.source -or !(Test-PinBytes (Join-Path $profileDir $rel) $pin)) { continue }
+            $replacing=$null
+            if ($Marker.payloadSha256 -eq $pin.payloadSha256 -and (Test-Member $Package.dependencies $name) -and
+                $Package.dependencies.$name -ceq $pin.source) { $replacing=$name }
+            if (Test-PinReferenced $profileDir $Package (Join-Path $profileDir $rel) $replacing) { continue }
+            try { $prov=Get-PinHistory $DshHome $Marker $plugin $pin }
+            catch { Write-Warning "Cannot verify ownership, preserving $rel"; continue }
+            if (!$prov -or $prov.state -notin 'kit-created','preexisting','legacy-kit') { continue }
+            $original=$null
+            if ($prov.state -eq 'preexisting') {
+                if ($prov.kitPinRel -cne $rel -or $prov.originalKitPinExisted -isnot [bool]) { continue }
+                if ($prov.originalKitPinExisted) {
+                    Assert-HomeBackup $DshHome $prov.originalBackup
+                    $original=Join-Path $prov.originalBackup "files/profiles/desktop/$rel"
+                }
+            }
+            [pscustomobject]@{pin=$pin;original=$original}
+        }
+    }
+}
+function Get-LegacyPinActions($ProfileDir,$Manifest,$PluginProv) {
+    foreach ($plugin in $Manifest.plugins) {
+        if (!(Test-Member $plugin 'previousPins')) { continue }
+        $prov=$PluginProv[$plugin.name]
+        if (!$prov -or $prov.state -ne 'legacy-kit') { continue }
+        foreach ($pin in $plugin.previousPins) {
+            if ($pin.source -eq $plugin.source -or $prov.originalSpec -cne $pin.source) { continue }
+            if (!(Test-PinBytes (Join-Path $ProfileDir (Get-PinRel $pin)) $pin)) { continue }
+            [pscustomobject]@{pin=$pin;original=$null}
+        }
+    }
+}
+function Invoke-OldPinActions($Actions,$ProfileDir,$Package,$Marker) {
+    $done=@()
+    if (Test-Member $Marker 'pinCleanup') { $done=@($Marker.pinCleanup) }
+    foreach ($action in $Actions) {
+        Undo-KitPin $ProfileDir $Package $action.pin $action.original
+        if (!(Test-PinReferenced $ProfileDir $Package (Join-Path $ProfileDir (Get-PinRel $action.pin)))) {
+            $done+=$action.pin.sha256
+        }
+    }
+    return $done
+}
+
 function Get-ComponentModules($Manifest,[string[]]$Components) {
     $set = New-Object 'Collections.Generic.HashSet[string]'
     foreach ($c in $Manifest.components) { if ($Components -contains $c.id) { foreach ($m in @($c.modules)) { $null = $set.Add($m) } } }
@@ -364,7 +488,7 @@ function New-KitSnapshot([string]$DshHome) {
         if ($exists) { $dst=Join-Path $files $rel; $par=Split-Path $dst -Parent; $null=New-Item -ItemType Directory -Path $par -Force; Copy-Tree $src $dst; $state.targets[$rel].rootMode=Get-EntryMode (Get-Item -LiteralPath $src -Force); $entries=@(Get-KitTreeManifest $src); $state.entries[$rel]=$entries; $state.targets[$rel]['digest']=(Get-TreeDigest $entries) }
     }
     $marker = Join-Path $DshHome '.env-kit.json'
-    if (Test-Path -LiteralPath $marker -PathType Leaf) { $bytes=[IO.File]::ReadAllBytes($marker); [IO.File]::WriteAllBytes((Join-Path $dir 'marker.bin'),$bytes); $old=$null; try{$old=([Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json)}catch{}; $state.markerKind=$(if($old -and $old.version -eq '2.0.0'){'v2'}else{'official-v1'}); $state.markerSha256=(Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash.ToLowerInvariant() }
+    if (Test-Path -LiteralPath $marker -PathType Leaf) { $bytes=[IO.File]::ReadAllBytes($marker); [IO.File]::WriteAllBytes((Join-Path $dir 'marker.bin'),$bytes); $old=$null; try{$old=([Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json)}catch{}; $state.markerKind=$(if($old -and $old.version -like '2.*' -and (Test-Member $old 'components')){'v2'}else{'official-v1'}); $state.markerSha256=(Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash.ToLowerInvariant() }
     $json=$state|ConvertTo-Json -Depth 20; [IO.File]::WriteAllText((Join-Path $dir 'snapshot.json'),$json,(New-Object Text.UTF8Encoding($false))); $null=Test-KitSnapshot $dir; return $dir
 }
 function Test-KitSnapshot([string]$Path) {
@@ -448,13 +572,51 @@ function Reset-PackageManagerState([string]$DshHome) {
     $nm=Join-Path (Get-ProfileRel $DshHome) 'node_modules'
     foreach ($n in '.modules.yaml','.pnpm-workspace-state-v1.json','.package-map.json','.pnpm','.bin') { $p=Join-Path $nm $n; if ((Test-Path -LiteralPath $p) -or (Test-IsLink $p)) { Remove-Tree $p } }
 }
+function Assert-CompanionState($DshHome,$Manifest,$Marker) {
+    $active=@($Marker.components) -contains 'pet'
+    if (!(Test-Member $Marker 'desktopPet') -or $Marker.desktopPet -isnot [bool] -or $Marker.desktopPet -ne $active) {
+        throw 'desktopPet 与 pet 组件记录不一致。'
+    }
+    $state=if (Test-Member $Marker 'companionState') { $Marker.companionState }
+    if ($null -eq $state) {
+        if ($active) { throw '缺少 companionState，无法确认桌宠归属。' }
+        return
+    }
+    foreach ($key in 'installed','provenance','sourceDigest','originalBackup','lastRuntimeBackup','restoredRuntimeFingerprint') {
+        if (!(Test-Member $state $key)) { throw "companionState 缺少字段：$key" }
+    }
+    if ($state.installed -isnot [bool] -or $state.installed -ne $active) { throw 'companionState.installed 与组件不符。' }
+    if ($state.provenance -isnot [string] -or $state.provenance -cnotin 'kit-created','legacy-kit','preexisting') {
+        throw 'companionState.provenance 无效。'
+    }
+    if ($state.sourceDigest -isnot [string] -or ($active -and $state.sourceDigest -cne $Manifest.companion.sourceDigest)) { throw 'companionState.sourceDigest 不匹配。' }
+    if (!$active) { return }
+    if ($state.provenance -eq 'preexisting') {
+        Assert-HomeBackup $DshHome $state.originalBackup
+        if (!(Test-Path -LiteralPath (Join-Path $state.originalBackup 'files/companions/whale-desktop') -PathType Container)) {
+            throw '原桌宠快照缺失。'
+        }
+    } elseif ($state.originalBackup) { throw '桌宠归属与原始备份记录冲突。' }
+    if (!(Test-ElectronRuntime $DshHome $Marker.platform)) { throw '桌宠 Electron 缺失或不可执行，请重新运行安装。' }
+}
+
+function Test-ElectronRuntime($DshHome,$Platform) {
+    $dist=Join-Path $DshHome 'companions/whale-desktop/node_modules/electron/dist'
+    if ($Platform -eq 'win32-x64') { return Test-Path -LiteralPath (Join-Path $dist 'electron.exe') -PathType Leaf }
+    $exe=Join-Path $dist 'Electron.app/Contents/MacOS/Electron'
+    if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { return $false }
+    & /bin/test -x $exe
+    return ($LASTEXITCODE -eq 0)
+}
+
 function Test-KitInstalled([string]$DshHome,$Manifest,[string[]]$Components) {
     $profileDir=Get-ProfileRel $DshHome; $packagePath=Join-Path $profileDir 'package.json'
     if (-not (Test-Path -LiteralPath $packagePath -PathType Leaf)) { throw "缺少 profile：$packagePath" }
     $package=Read-Json $packagePath; $pf=Read-JsonMap (Join-Path $KitRoot 'payload-files.json')
+    $marker=Read-Json (Join-Path $DshHome '.env-kit.json')
+    Assert-CompanionState $DshHome $Manifest $marker
     $linkedWarm=$false
     if ($Components -contains 'warm-collab') {
-        $marker=Read-Json (Join-Path $DshHome '.env-kit.json')
         $linkedWarm=Test-WarmCollabLink $profileDir $package $marker
         if ($linkedWarm -ne $marker.linkedWarmCollab) { throw '暖流来源已更改，请检查本地链接。' }
     }

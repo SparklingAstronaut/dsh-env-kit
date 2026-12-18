@@ -1,4 +1,4 @@
-param([string]$DshExe,[string]$PreviousKit)
+param([string]$DshExe,[string]$PreviousKit,[string]$ReleasedKit)
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/../scripts/Common.ps1"
 $runner = (Get-Process -Id $PID).Path
@@ -70,5 +70,69 @@ foreach ($mode in 'fresh','upgrade') {
         Check (!(Test-Path $marker) -and !(Test-Path $profileDir)) 'rollback'
         Check ((Get-FileHash $state).Hash -eq $hash) 'preserved session state'
         Write-Output "PASS: Warm Collab $mode"
+    } finally { Remove-Tree $H }
+}
+
+# Use the extracted public releases to exercise their actual marker formats.
+$cases=@()
+if ($PreviousKit -and (Read-Json (Join-Path $PreviousKit 'manifest.json')).version -eq '2.0.0') {
+    $cases+='direct'
+    if ($ReleasedKit) { $cases+=@('repair','removed','uninstall') }
+}
+foreach ($mode in $cases) {
+    $H=Join-Path $root ('pins-'+[guid]::NewGuid().ToString('N').Substring(0,8))
+    $null=New-Item -ItemType Directory -Path $H
+    try {
+        $profileDir=Get-ProfileRel $H
+        $marker=Join-Path $H '.env-kit.json'
+        $dir=Join-Path $profileDir 'node_modules/dsh-warm-collab'
+        $pin=Join-Path $profileDir (Get-PinRel $warm)
+        $prior=$warm.previousPins[0]
+        $oldPin=Join-Path $profileDir (Get-PinRel $prior)
+        $mine=Join-Path $profileDir 'pinned-packages/dsh-warm-collab-personal.tgz'
+        Invoke-Kit $PreviousKit Install @('-WithWarmCollab')
+        Assert-Hash $oldPin $prior.sha256
+        Copy-Item -LiteralPath $oldPin -Destination $mine
+        if ($mode -ne 'direct') {
+            Invoke-Kit $ReleasedKit Install
+            if ($mode -eq 'removed') { Invoke-Kit $ReleasedKit Uninstall @('-Components','warm-collab') }
+            Assert-Hash $oldPin $prior.sha256
+        }
+        if ($mode -in 'direct','repair') {
+            $before=(Get-FileHash $marker).Hash
+            Invoke-Kit $KitRoot Install @('-TestFailpoint','AfterMarkerWrite') 1
+            Assert-Hash $marker $before
+            Assert-Hash $oldPin $prior.sha256
+        }
+        if ($mode -eq 'uninstall') {
+            $saved=[IO.File]::ReadAllBytes($marker)
+            foreach ($field in 'payloadSha256','platform','version') {
+                $bad=Read-Json $marker
+                $bad.$field='mismatch'
+                try {
+                    Write-Json $marker $bad
+                    $before=(Get-FileHash $marker).Hash
+                    Invoke-Kit $KitRoot Uninstall @('-Components','warm-collab') 1
+                    Assert-Hash $marker $before
+                    Assert-Hash $oldPin $prior.sha256
+                    Assert-Hash $pin $warm.sha256
+                } finally { [IO.File]::WriteAllBytes($marker,$saved) }
+            }
+            Invoke-Kit $KitRoot Uninstall @('-Components','warm-collab')
+            Check ((Read-Json $marker).version -eq $manifest.version) 'patch uninstall updates marker version'
+        }
+        else { Invoke-Kit $KitRoot Install }
+        Check (!(Test-Path $oldPin)) "obsolete pin removed ($mode)"
+        Assert-Hash $mine $prior.sha256
+        if ($mode -in 'direct','repair') {
+            Check-Warm $true
+            Invoke-Kit $KitRoot Uninstall @('-Components','warm-collab')
+        }
+        Check-Warm $false
+        Assert-Hash $mine $prior.sha256
+        Copy-Item -LiteralPath $mine -Destination $oldPin
+        Invoke-Kit $KitRoot Install
+        Assert-Hash $oldPin $prior.sha256
+        Write-Output "PASS: obsolete archive $mode"
     } finally { Remove-Tree $H }
 }

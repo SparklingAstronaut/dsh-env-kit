@@ -1,6 +1,12 @@
 # 验证记录
 
-## 2.0.1 当前验证（2026-12-18）
+## 2.0.2 升级回归
+
+- 在装有官方 DSH 0.3.0-rc.2 的机器上，用 `pwsh -NoProfile -File tests/upgrade-v14.ps1 -PreviousKit <已解压的1.4.0目录> -ElectronArchive <本平台Electron归档>` 测试默认升级。另分别加上 `-ExplicitPet`、`-IntermediateKit <已解压的2.0.1目录>` 和 `-CheckReadoption`，覆盖显式安装、中转升级修复和保留用户副本。
+- Windows 分支调用旧版安装器。macOS 分支使用官方 1.4.0 的实际插件包，去除两个仅限 Windows 的插件，重建旧版安装记录并使用 macOS Electron。这项回放不能代替 Windows 实机验收。
+- `tests/official-home-install.ps1` 在指定 Electron 归档时还会验证异常桌宠记录。暖流完整回归需向 `tests/warm-collab.ps1` 分别传入 `-PreviousKit`（2.0.0）和 `-ReleasedKit`（2.0.1）。
+
+## 2.0.1 历史验证（2026-12-18）
 
 - 本版只把可选暖流升到 0.1.1（`15c98e8`）：包含 `a3630f2` 的过期锁回收 TOCTOU 修复和稳定化后的回归测试；同时修复 v2.0.0→v2.0.1 升级被误判为 v1 legacy 的问题。
 - `python3 tests/audit.py`：PASS，10,518 文件、17 插件、6 组件、32 选区 lock、89 顶层第三方包，0 敏感/个人路径发现。
