@@ -13,6 +13,7 @@
 | `pwsh -NoProfile -File tests/v2-pure.ps1` | PASS，退出 0：组件选择/模块键、快照往返/篡改拒绝、pin 归属/共享引用/链接/原始归档及回滚故障注入。 |
 | `pwsh -NoProfile -File tests/official-home-install.ps1`（无 ElectronArchive） | PASS，退出 0：用官方 DSH 0.3.0-rc.4 + 新载荷在隔离 `DSH_HOME` 完成 core 11 → 重复安装幂等 → +opencode 12 → +warm-collab 13 → Verify → v2.0.0 marker 升级保留组件 → Rollback；本项未安装桌宠/Electron。 |
 | `pwsh -NoProfile -File tests/official-home-install.ps1 -ElectronArchive <macOS arm64 官方 Electron 45.1.0 归档>` | PASS，退出 0：在隔离 `DSH_HOME` 额外覆盖 core → +opencode → 预存用户桌宠副本后 +pet 14（官方 Electron SHA-256 精确匹配 `002b71ef…8b0f3b`、120,939,367 字节）→ 桌宠归属/异常快照拒绝 → 卸载 pet 保留 core/opencode 与用户副本 → 重装恢复 → warm-collab 15 → Verify → 整树 Rollback。只验证安装/卸载/恢复文件与进程可执行位，不是图形桌宠实机行为验收。 |
+| `pwsh -NoProfile -File tests/upgrade-v203.ps1 -PreviousKit <从 v2.0.3 tag 导出的目录> -ElectronArchive <macOS Electron>` | PASS，退出 0：在隔离 `DSH_HOME` 先实际安装已发布 v2.0.3（core+opencode+pet，14 插件），核对四个旧 pin 为 `previousSha256`；篡改旧归档时被 `Refusing to overwrite an unverified archive` 在快照前拒绝且 marker 字节不变；恢复旧字节后升级到 v2.0.4，四个同名 pin 切换为新哈希、插件版本不变、组件保留、Verify 通过。此项覆盖发布前 fresh-install 测试漏掉的真实同版本升级路径。 |
 | `pwsh -NoProfile -File tests/v2-provenance.ps1` | PASS，退出 0：既有本地链接安装/组件移除/回滚存活；overwritten 原版恢复、semver 冲突拒绝、created 模块闭包保留与 scoped 同 scope 处理。 |
 | `pwsh -NoProfile -File tests/voice-migration.ps1` | PASS，退出 0：退役语音插件迁移不触碰无关 profile 数据。 |
 | Windows x64 离线构建输入 | 官方 `electron-v45.1.0-win32-x64.zip` 下载后 SHA-256 精确等于 `55eaba17…2ccbe2`（158,224,448 字节）；离线包由 `tools/pack-release.py --electron-archive` 内嵌同一归档。Windows 本机完整安装/卸载生命周期仍未在本轮实机执行，需以推送后的 GitHub Actions 静态结果为准。 |

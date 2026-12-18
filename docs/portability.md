@@ -4,7 +4,7 @@
 
 ### 2.0.4 · 四个固定插件的持久适配
 
-2.0.3 的公开包已经包含此前登记的套件适配（例如桌面宠物图标、Ghost 无发光与本机 fork 的 `whale-girl` 路由兼容），但不包含本轮四插件的 12 个文件修复。2.0.4 将这 12 个文件（含 `dsh-ego-browser` 的补丁说明）整体纳入公开载荷，保持插件原版本号，由套件重打对应 pinned tgz。`manifest.json` 对四个固定包记录 v2.0.3 旧 pin 的 `previousSha256`（不一定是上游未经修改的原始字节）、新 `sha256` 与 `patchSource`；`patchedFiles` 登记全部套件适配文件；32 份选区 lock 的 resolution integrity 与载荷内固定包逐一对应。其他 13 个固定包的字节与版本不变。补丁归档位于 [docs/patches](patches/)，它们是本套件维护的适配，不表示第三方作者已合并或认可。
+2.0.3 的公开包已经包含此前登记的套件适配（例如桌面宠物图标、Ghost 无发光与本机 fork 的 `whale-girl` 路由兼容），但不包含本轮四插件的 12 个文件修复。2.0.4 将这 12 个文件（含 `dsh-ego-browser` 的补丁说明）整体纳入公开载荷，保持插件原版本号，由套件重打对应 pinned tgz。`manifest.json` 对四个固定包记录 v2.0.3 旧 pin 的 `previousSha256`（不一定是上游未经修改的原始字节）、新 `sha256` 与 `patchSource`；`patchedFiles` 登记全部套件适配文件；32 份选区 lock 的 resolution integrity 与载荷内固定包逐一对应。其他 13 个固定包的字节与版本不变。安装器从已安装 v2.0.3 升级时只替换精确匹配 `previousSha256` 或新 `sha256` 的同名归档，其他字节一律作为未验证归档拒绝并保持环境不变；回滚快照保存替换前的旧 pin。补丁归档位于 [docs/patches](patches/)，它们是本套件维护的适配，不表示第三方作者已合并或认可。
 
 - **dsh-ego-browser 0.17.2（GPL-3.0-only）**：`runtime/ego-linux/src/chrome.mjs` 的 `LAUNCH_FLAGS` 仅在非 darwin 平台加入 `--force-device-scale-factor=1`。macOS Retina 不再被强制成 DPR=1 的低分辨率界面；Windows/Linux 行为保持原样。归档：[ego-browser-retina-scale.patch](patches/ego-browser-retina-scale.patch)。
 - **dsh-quota-dashboard 0.2.5（MIT）**：`lib/data.js` 导出 `pickPrimaryBalance`，主钱包优先选择实际有正余额的项，全零回退第一项；`lib/host.js` 的 synthetic balance 与 `lib/client.js` 的余额卡使用同一规则，修复上游 issue #1 所描述的 CNY/USD 随机切换与误报不可用。Go 用量改为读取官方 `/inference/go/v1/usage`，仅展示接口提供的三窗口百分比和重置状态；金额字段保持 `null`，不估算金额，旧 Console 分模型卡标 skipped 后不再渲染。归档：[quota-dashboard-usage-api-wallet.patch](patches/quota-dashboard-usage-api-wallet.patch)。

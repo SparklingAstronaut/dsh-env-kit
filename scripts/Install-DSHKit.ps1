@@ -125,7 +125,15 @@ try {
         if (Test-IsLink $pinPath) { throw "Refusing to overwrite linked pin: $pinPath" }
         if ($oldMarker -and (Test-Member $oldMarker 'pluginProvenance') -and
             (Test-Member $oldMarker.pluginProvenance $plugin.name) -and (Test-Path -LiteralPath $pinPath)) {
-            if (!(Test-PinBytes $pinPath $plugin) -or $existing.dependencies.$($plugin.name) -ne $plugin.source) {
+            # A same-name repack (for example v2.0.3 -> v2.0.4) may replace a pin only
+            # when the bytes on disk are exactly the new pin or the previously
+            # published pin digest recorded in the reviewed manifest. Local edits
+            # and unknown archives are still refused before the transaction snapshot.
+            $verifiedPin = Test-PinBytes $pinPath $plugin
+            if (!$verifiedPin -and (Test-Member $plugin 'previousSha256')) {
+                $verifiedPin = (Get-FileHash -LiteralPath $pinPath -Algorithm SHA256).Hash -eq ([string]$plugin.previousSha256)
+            }
+            if (!$verifiedPin -or $existing.dependencies.$($plugin.name) -ne $plugin.source) {
                 throw "Refusing to overwrite an unverified archive: $pinPath"
             }
         }

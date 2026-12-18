@@ -3,6 +3,7 @@
 ## 2.0.4 · 2026-12-18
 
 - 将四个内置插件的 12 个本机适配持久纳入公开载荷：由套件重打对应 pinned tgz、更新全部 32 份选区 lock 的 integrity 与 manifest 哈希；插件版本号保持 `dsh-ego-browser 0.17.2`、`dsh-quota-dashboard 0.2.5`、`dsh-opencode-go 0.7.0`、`whale-girl 0.2.3`。不再依赖手工覆盖 `node_modules`。
+- 修复从 v2.0.3 升级时的同名固定包替换校验：安装器只允许磁盘上的旧归档精确匹配清单登记的 `previousSha256`（或已是新哈希）时替换，其余本地修改/未知归档仍在事务快照前拒绝。新增 `tests/upgrade-v203.ps1`，在隔离环境实测 v2.0.3（core+opencode+pet）升级到 v2.0.4、四个 pin 替换、Verify 与篡改拒绝。
 - `dsh-ego-browser`：macOS 不再强制 `--force-device-scale-factor=1`，保留 Retina 原生清晰度；Windows/Linux 的启动参数不变。补丁见 [Retina 缩放适配](docs/patches/ego-browser-retina-scale.patch)。
 - `dsh-quota-dashboard`：DeepSeek 余额卡按“有余额的钱包”选择主钱包，不再随 `balance_infos` 返回顺序在 CNY/USD 间漂移或误报不可用；OpenCode Go 改用官方 usage 接口的三窗口百分比，未提供金额时保持 `null`，不再显示失效的旧 Console 分模型卡。补丁见 [余额与用量适配](docs/patches/quota-dashboard-usage-api-wallet.patch)。
 - `dsh-opencode-go`：补回三处 DSH 布局兼容规则。侧栏额度卡在 footer 操作区独占一行、保持 264px 满宽并保留进度条；原生输入区 dock 窄于 699px 时隐藏重复的内联汇总；原生控制行不宽于 543px 时让出控制行并隐藏额外用量胶囊（侧栏额度卡不受影响）。补丁见 [DSH 布局兼容](docs/patches/opencode-go-dsh-layout-compat.patch)。
