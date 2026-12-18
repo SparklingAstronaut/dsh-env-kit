@@ -9,7 +9,7 @@
 - 设置导航：电脑操控、本地模型、虚拟宠物使用官方 `settings.section.icon` 注册显示器和芯片。标签只保留文字，不再靠旧界面 CSS 隐藏齿轮。
 - 桌面宠物：组件、配置和位置保存在 DSH 数据目录的 `companions\whale-desktop`。1.1.0 起，没有设置 `DSH_HOME` 时使用官方默认目录 `%USERPROFILE%\.dsh`，因此不需要启动器。
 - Ghost：保留 `text-shadow:none` 的无发光补丁。
-- 打包：全部 13 个插件保留相对路径 tarball、SHA-256 与 pnpm 锁定文件，固定生产依赖，去掉 npm/pnpm 本机状态、junction、源码映射和测试夹具。所有运行文件都是真实文件；不复制任何应用核心、用户会话、凭据、日志、运行缓存或模型权重。
+- 打包：全部 17 个插件保留相对路径 tarball、SHA-256 与 pnpm 锁定文件，固定生产依赖，去掉 npm/pnpm 本机状态、junction、源码映射和测试夹具。所有运行文件都是真实文件；不复制任何应用核心、用户会话、凭据、日志、运行缓存或模型权重。
 - 默认配置：中文、Doublecheck 提醒级别、官方插件索引源、关闭自动对抗审查。模型和本地路径由使用者自行填写。
 - 插件市场与会话搜索：默认启用官方 Custom plugin indexes、官方 Session search，并预置 Awesome DSH Plugin 社区索引源。旧 v0 会话如果带有旧式内联文件块（缺少 `attachment`），会使 Session search 报 `session history storage is unavailable`；先将其移出活动会话目录即可恢复，详见 README 的说明。
 - 浏览器自动化：dsh-ego-browser 0.17.2（GPL-3.0-only）使用包内运行时与本机 Chrome/Chromium；不携带浏览器配置或登录态。其 npm 依赖 schemastery 3.18.0、cosmokit 1.8.1 一并固定。

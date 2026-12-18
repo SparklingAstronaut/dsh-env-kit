@@ -92,4 +92,4 @@ python3 tests/audit.py
 
 Windows 上请分别使用 Windows PowerShell 5.1 和 PowerShell 7 运行 `tests/v2-pure.ps1`，覆盖 ASAR、路径预算、Junction 及回滚故障注入。运行完整集成测试时若临时目录过长，可将 `$env:DSH_KIT_TEST_ROOT` 设为短且可写的绝对目录，脚本会在其中创建独立的随机测试目录。
 
-**尚未完成/未宣称：** Windows 实机未跑；完整 EGM 故障注入矩阵与 CI 自动化（目前 workflow 只跑 static/pure）尚未全部完成；`tests/official-home-install.ps1`、`tests/v2-provenance.ps1`、`tests/warm-collab.ps1` 需要装有官方 DSH 的机器手动执行。
+**验证边界：** GitHub Actions 在 `main` 上运行 static / windows-static / macos-static（static 与 pure tests；Windows 含 PowerShell 5.1/7 和 voice migration）。Windows 的完整安装、卸载、Electron 生命周期仍未实机验证；完整 EGM 故障注入矩阵与 CI 自动化尚未全部完成；`tests/official-home-install.ps1`、`tests/v2-provenance.ps1`、`tests/warm-collab.ps1` 需要装有官方 DSH 的机器在本机执行。

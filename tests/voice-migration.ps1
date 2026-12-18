@@ -1,6 +1,6 @@
 # A previous-kit profile must lose the retired voice plugins without losing unrelated plugins or settings.
 . "$PSScriptRoot\..\scripts\Common.ps1"
-function Assert-That($Condition,[string]$Message) { if (-not $Condition) { throw "FAIL: $Message" } }
+function Assert-That($Condition,[string]$Message) { if ($args.Count) { throw "Unexpected assertion arguments: $args" }; if (-not $Condition) { throw "FAIL: $Message" } }
 function Remove-Tree([string]$Path) {
     if (Test-Path -LiteralPath $Path) { Remove-Item -LiteralPath $Path -Recurse -Force }
 }

@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $script:KitRoot = Split-Path $PSScriptRoot -Parent
 $script:KitIsWindows = ($env:OS -eq 'Windows_NT') -or ($PSVersionTable.PSEdition -eq 'Desktop')
@@ -57,9 +57,9 @@ function Assert-KitHomeSafe([string]$HomeDir) {
             throw '拒绝用户主目录或系统目录作为 DSH 数据目录。'
         }
     }
-    foreach ($rel in 'env-kit-backups','.env-kit.json','profiles','skills','companions','profiles/desktop',
+    foreach ($rel in @('env-kit-backups','.env-kit.json','profiles','skills','companions',
         'profiles/desktop/package.json','profiles/desktop/node_modules','profiles/desktop/pinned-packages',
-        'profiles/desktop/cordis.patch.yml','profiles/desktop/pnpm-lock.yaml') {
+        'profiles/desktop/cordis.patch.yml','profiles/desktop/pnpm-lock.yaml') + $script:KitTargets) {
         if (Test-IsLink (Join-Path $full $rel)) { throw "禁止通过链接写入受管路径：$rel" }
     }
     $nm=Join-Path $full 'profiles/desktop/node_modules'

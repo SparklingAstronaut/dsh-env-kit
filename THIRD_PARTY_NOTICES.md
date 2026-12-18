@@ -20,7 +20,7 @@ whale-girl 来自 vlln/whale-girl（MIT），本套件使用 SparklingAstronaut/
 
 ## 2.0.0
 
-2.0.0 的 `third-party.json` 覆盖共享 payload 的 88 个顶层生产包（含传递依赖）。新增纳入的组件：`@tt-a1i/archify-dsh`（MIT，含 Archify 技能及其第三方声明）、`dsh-egm`（Apache-2.0，本地 DSH 0.3 fork，保留 LICENSE/NOTICE，打包排除 tests/backups/.git 与本地工作文档）、`dsh-quota-dashboard`（MIT）、`dsh-opencode-go`（MIT）及其依赖闭包（`@opencode/ai`、`@opencode/schema`、`undici`、AWS SDK/Smithy、google-auth-library 等，各自保留版本与许可文件）。`dsh-whale-desktop-integration` 1.1.7 为 kit 2.0.0 共享源码重打包（MIT），桌面伴生应用保留 whale-girl MIT 许可。
+2.0.0 的 `third-party.json` 覆盖共享 payload 的 89 个顶层生产包（含传递依赖）。新增纳入的组件：`@tt-a1i/archify-dsh`（MIT，含 Archify 技能及其第三方声明）、`dsh-egm`（Apache-2.0，本地 DSH 0.3 fork，保留 LICENSE/NOTICE，打包排除 tests/backups/.git 与本地工作文档）、`dsh-quota-dashboard`（MIT）、`dsh-opencode-go`（MIT）及其依赖闭包（`@opencode/ai`、`@opencode/schema`、`undici`、AWS SDK/Smithy、google-auth-library 等，各自保留版本与许可文件）。`dsh-whale-desktop-integration` 1.1.7 为 kit 2.0.0 共享源码重打包（MIT），桌面伴生应用保留 whale-girl MIT 许可。
 
 `dsh-computer-use-win` 不再分发；私有 `@local/dsh-anchored-standard-preset` 不在公开 kit 中。
 

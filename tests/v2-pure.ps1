@@ -72,6 +72,17 @@ try {
     Assert-Rejected { Assert-KitHomeSafe $HOME } 'DSH'
     $null=Assert-KitHomeSafe $fakeHome
 } finally { $env:USERPROFILE=$previousProfile }
+if ($script:KitIsMacOS) {
+    $linkTarget=Join-Path $work 'linked-skill-target'
+    $linkedSkill=Join-Path $fakeHome 'skills/anima-prompt'
+    $null=New-Item -ItemType Directory -Path $linkTarget -Force
+    $null=New-Item -ItemType Directory -Path (Split-Path $linkedSkill -Parent) -Force
+    & /bin/ln -s $linkTarget $linkedSkill
+    Assert-Rejected { Assert-KitHomeSafe $fakeHome } '链接'
+    Remove-Item -LiteralPath $linkedSkill -Force
+    Remove-Item -LiteralPath (Split-Path $linkedSkill -Parent) -Force
+    Remove-Item -LiteralPath $linkTarget -Force
+}
 
 # Exercise Windows limits on all runners, using the real shared archive.
 $zip=Join-Path $KitRoot $manifest.payload.file

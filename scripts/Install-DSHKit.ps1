@@ -1,4 +1,4 @@
-﻿param(
+param(
     [string]$DshExe,[string]$DshHome,[string]$ElectronArchive,[string[]]$Components,
     [switch]$WithOpenCode,[switch]$WithWarmCollab,[switch]$WithPet,[switch]$WithVoiceNotify,[switch]$WithLocalLlm,[switch]$WithWindowsExtras,[switch]$SkipDesktopPet,
     [switch]$Force,[string]$TestFailpoint
@@ -18,6 +18,10 @@ $needsPet = $requested -contains 'pet'
 $electronPath = $null
 if ($needsPet) {
     $einfo = $manifest.companion.electron.$platform
+    if (-not $ElectronArchive) {
+        $bundled = Join-Path (Split-Path $KitRoot -Parent) ('electron-v' + $einfo.version + '-' + $platform + '.zip')
+        if (Test-Path -LiteralPath $bundled -PathType Leaf) { $ElectronArchive = $bundled }
+    }
     if (-not $ElectronArchive) {
         $cache = Join-Path ([IO.Path]::GetTempPath()) ('electron-v' + $einfo.version + '-' + $platform + '.zip')
         if (-not (Test-Path -LiteralPath $cache -PathType Leaf) -or (Get-FileHash -LiteralPath $cache -Algorithm SHA256).Hash.ToLowerInvariant() -ne $einfo.sha256) {
