@@ -4,9 +4,9 @@
 
 ### 2.0.4 · 公开载荷中的 AGENTS.md
 
-载荷根级 `AGENTS.md` 与已审阅的本机当前版本逐字节一致（4049 字节，SHA-256 `5d33b16a…c95dfb8b`），包含简体中文偏好、工程纪律、Archify explainer 常驻规则及 EGM 本地模型路由。`payload-files.json`、`manifest.payload.sha256` 与 `tests/audit.py` 固化该内容及关键规则标记。它是 Agent 行为规则，不是插件包；安装器只在目标 `$DSH_HOME/AGENTS.md` 不存在时复制，已有个人 AGENTS.md 不会被升级覆盖。
+载荷根级 `AGENTS.md` 为公开默认规则（3759 字节，SHA-256 `eaf3c7ce…e0e59f0d`）：简体中文偏好、工程纪律、Archify explainer 常驻规则及 EGM 本地模型路由。EGM 默认 Steps 5–9 全部使用 `deepseek-account/deepseek-flash`（`max`）；仅当轮明确要求强评审时 Steps 5、7、9 使用 `dsh-opencode-go/kimi-k3.1-pro`（`high`），Steps 6、8 仍用 DeepSeek。`payload-files.json`、`manifest.payload.sha256` 与 `tests/audit.py` 固化该内容及关键规则标记。它是 Agent 行为规则，不是插件包；安装器只在目标 `$DSH_HOME/AGENTS.md` 不存在时复制，已有个人 AGENTS.md 不会被升级覆盖。
 
-**组件依赖**：EGM 路由显式要求 `provider: "dsh-opencode-go"`、`model: "kimi-k3.1-pro"`。因此要完整使用此 AGENTS.md 的 EGM 评审路由，必须安装套件 `opencode` 组件（`-WithOpenCode` 或 `-Components core,opencode`）并配置可用的 OpenCode Go 账号。默认 core-only 没有 `dsh-opencode-go`，路由不可用时按 AGENTS.md 规则停下并报告，不静默降级到其他 provider/model。其余工程纪律、Archify 解释模式不依赖 OpenCode 插件。
+**组件依赖**：默认 EGM 路由使用 DeepSeek 官方账号，不依赖 `opencode` 组件或 OpenCode Go。只有显式强评审（Steps 5、7、9）才需要 `dsh-opencode-go/kimi-k3.1-pro`：必须安装套件 `opencode` 组件（`-WithOpenCode` 或 `-Components core,opencode`）并配置可用的 OpenCode Go 账号；Kimi 不可用时按 AGENTS.md 规则停下并报告，不静默降级到其他 provider/model。其余工程纪律、Archify 解释模式不依赖 OpenCode 插件。
 
 ### 2.0.4 · 四个固定插件的持久适配
 
