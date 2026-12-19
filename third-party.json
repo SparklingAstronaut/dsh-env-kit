@@ -1154,15 +1154,5 @@
       "type": "git",
       "url": "git+https://github.com/colinhacks/zod.git"
     }
-  },
-  {
-    "name": "dsh-warm-collab",
-    "version": "0.1.1",
-    "path": "profiles/desktop/node_modules/dsh-warm-collab",
-    "license": "MIT",
-    "licenseFiles": [
-      "LICENSE"
-    ],
-    "repository": "https://github.com/SparklingAstronaut/dsh-warm-collab"
   }
 ]
