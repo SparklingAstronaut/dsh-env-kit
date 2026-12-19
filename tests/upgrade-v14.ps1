@@ -1,14 +1,17 @@
-# Run once with default options and once with -ExplicitPet:
+﻿# Run once with default options and once with -ExplicitPet:
 # pwsh -File tests/upgrade-v14.ps1 -PreviousKit <1.4.0-dir> -Candidate <2.0.4-dir> -ElectronArchive <native-zip>
 # Windows: use the extracted official 1.4.0 release and matching Windows Electron.
 # macOS: replay the actual published profile, omitting unsupported Windows extras.
 param([Parameter(Mandatory)][string]$PreviousKit,
       [Parameter(Mandatory)][string]$ElectronArchive,
-      [string]$Candidate=(Split-Path $PSScriptRoot -Parent),
+      [string]$Candidate,
       [string]$DshExe,[switch]$ExplicitPet,[string]$IntermediateKit,[switch]$CheckReadoption)
 $ErrorActionPreference='Stop'
+if (-not $Candidate) { $Candidate = Split-Path $PSScriptRoot -Parent }
 . (Join-Path $Candidate 'scripts/Common.ps1')
 $runner=(Get-Process -Id $PID).Path
+$legacyRunner=$runner
+if ($script:KitIsWindows -and $PSVersionTable.PSEdition -ne 'Desktop') { $legacyRunner = 'powershell.exe' }
 $DshExe=Resolve-DshExe $DshExe
 function Check($ok,$msg) { if (!$ok) { throw "FAIL: $msg" } }
 $old=Read-Json (Join-Path $PreviousKit 'manifest.json')
@@ -18,12 +21,16 @@ $zip=Join-Path $PreviousKit $old.payload.file
 Assert-Hash $zip 'a93da5477fe238b1a761adb5c51503fbb75d1eb6a2193759665f07ddfc167d88'
 Assert-Hash $zip $old.payload.sha256
 $root=if ($script:KitIsWindows) { [IO.Path]::GetTempPath() } else { '/private/tmp' }
+if ($env:DSH_KIT_TEST_ROOT) { $root=Full-Path $env:DSH_KIT_TEST_ROOT }
 $H=Join-Path $root ('u14-'+[guid]::NewGuid().ToString('N').Substring(0,8))
 $null=New-Item -ItemType Directory -Path $H
 function Run-Kit($kit,$action,[string[]]$options=@()) {
     $params=@('-DshHome',$H,'-DshExe',$DshExe)
     if ($action -ne 'Verify') { $params+='-Force' }
-    & $runner -NoProfile -File (Join-Path $kit "scripts/$action-DSHKit.ps1") @params @options
+    $exe = if ($kit -eq $PreviousKit) { $legacyRunner } else { $runner }
+    $cliArgs = @('-NoProfile')
+    if ($script:KitIsWindows) { $cliArgs += @('-ExecutionPolicy', 'Bypass') }
+    & $exe @cliArgs -File (Join-Path $kit "scripts/$action-DSHKit.ps1") @params @options
     if ($LASTEXITCODE -ne 0) { throw "FAIL: $action exit $LASTEXITCODE" }
 }
 try {
@@ -68,8 +75,13 @@ try {
         Run-Kit $IntermediateKit Install $params
         $broken=Read-Json $marker
         Check ($broken.version -eq '2.0.1' -and $broken.components -contains 'pet' -and !$broken.companionState) 'published migration defect reproduced'
-        & $runner -NoProfile -File (Join-Path $Candidate 'scripts/Verify-DSHKit.ps1') -DshHome $H -DshExe $DshExe
-        Check ($LASTEXITCODE -eq 1) 'candidate rejects orphaned pet'
+        $verifyLog=Join-Path $H 'verify-orphan.log'
+        $verifyArgs=@('-NoProfile')
+        if ($script:KitIsWindows) { $verifyArgs += @('-ExecutionPolicy', 'Bypass') }
+        & $runner @verifyArgs -File (Join-Path $Candidate 'scripts/Verify-DSHKit.ps1') -DshHome $H -DshExe $DshExe *> $verifyLog
+        $verifyCode=$LASTEXITCODE
+        $verifyText=if (Test-Path -LiteralPath $verifyLog) { Get-Content -LiteralPath $verifyLog -Raw -Encoding UTF8 } else { '' }
+        Check ($verifyCode -eq 1 -and $verifyText -match '缺少 companionState') 'candidate rejects orphaned pet'
         Write-Output 'PASS: candidate detects missing companionState after released 2.0.1'
     }
     if ($ExplicitPet) { $params+='-WithPet' }

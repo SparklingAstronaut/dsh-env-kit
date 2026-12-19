@@ -56,7 +56,7 @@ try {
             if ($prov.originalKitPinExisted -and !(Test-Path -LiteralPath (Join-Path $original $prov.kitPinRel) -PathType Leaf)) { throw "原 pin 缺失：$name" }
         } elseif ($prov.state -notin 'kit-created','legacy-kit') { throw "未知插件来源：$name" }
     }
-    $companionState=$marker.companionState
+    $companionState=if (Test-Member $marker 'companionState') { $marker.companionState } else { $null }
     if ($removed -contains 'pet') {
         if ($companionState.provenance -eq 'preexisting') {
             Assert-Original $companionState.originalBackup

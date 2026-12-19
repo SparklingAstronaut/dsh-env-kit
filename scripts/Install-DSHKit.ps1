@@ -24,7 +24,7 @@ try {
     if (Test-Path -LiteralPath $markerPath -PathType Leaf) { $oldMarker = Read-Json $markerPath; $oldMarkerText = [IO.File]::ReadAllText($markerPath) }
     $existing = $null; if (Test-Path -LiteralPath $packagePath -PathType Leaf) { $existing = Read-Json $packagePath }
     $compPath=Join-Path $DshHome 'companions/whale-desktop'
-    $oldComp=if (Test-Member $oldMarker 'companionState') { $oldMarker.companionState }
+    $oldComp=if (Test-Member $oldMarker 'companionState') { $oldMarker.companionState } else { $null }
     $previousV2=(Test-Member $oldMarker 'components') -and $oldMarker.layout -eq 'official-home'
     $repairLegacy=$previousV2 -and $oldMarker.components -contains 'pet' -and $null -eq $oldComp
     if ($repairLegacy) {

@@ -107,4 +107,4 @@ python3 tools/run-plugin-tests.py
 
 Windows 上请分别使用 Windows PowerShell 5.1 和 PowerShell 7 运行 `tests/v2-pure.ps1`，覆盖 ASAR、路径预算、Junction 及回滚故障注入。运行完整集成测试时若临时目录过长，可将 `$env:DSH_KIT_TEST_ROOT` 设为短且可写的绝对目录，脚本会在其中创建独立的随机测试目录。
 
-**验证边界：** GitHub Actions 在 `main` 上运行 static / windows-static / macos-static（static 与 pure tests；Windows 含 PowerShell 5.1/7 和 voice migration）。Windows 的完整安装、卸载、Electron 生命周期仍未实机验证；完整 EGM 故障注入矩阵与 CI 自动化尚未全部完成；`tests/official-home-install.ps1`、`tests/v2-provenance.ps1`、`tests/warm-collab.ps1` 需要装有官方 DSH 的机器在本机执行。
+**验证边界：** GitHub Actions 在 `main` 上运行 static / windows-static / macos-static（static 与 pure tests；Windows 含 PowerShell 5.1/7 和 voice migration）。2026-12-20 已在 Windows x64 本地隔离 `DSH_HOME` 用 Windows PowerShell 5.1.26100.10248 与 PowerShell 7.7.1 实测通过 `official-home-install.ps1`、`v2-provenance.ps1`、`warm-collab.ps1`、`upgrade-v203.ps1`（DSH `0.3.0-rc.4`）与 `upgrade-v14.ps1`（解包的官方 `0.3.0-rc.2`），详见 [验证说明](docs/verification.md)；图形界面 / 桌宠交互点击与完整 EGM 故障注入矩阵仍不在本轮自动化范围内，macOS/Linux 静态复检以推送后的 CI 为准。

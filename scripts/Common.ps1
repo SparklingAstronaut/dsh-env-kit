@@ -3,6 +3,1227 @@ Set-StrictMode -Version Latest
 $script:KitRoot = Split-Path $PSScriptRoot -Parent
 $script:KitIsWindows = ($env:OS -eq 'Windows_NT') -or ($PSVersionTable.PSEdition -eq 'Desktop')
 $script:KitIsMacOS = -not $script:KitIsWindows -and ([Environment]::OSVersion.Platform -eq [PlatformID]::Unix)
+$script:KitHomeAnchor = $null
+
+function Initialize-KitWinFast {
+    if (-not $script:KitIsWindows -or ('DshKitWinFast' -as [type])) { return }
+    Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Text;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Win32.SafeHandles;
+
+public sealed class DshKitTreeEntry {
+    public string RelPath { get; set; }
+    public string Type { get; set; }
+    public string FullPath { get; set; }
+    public string Sha256 { get; set; }
+    public bool IsLink { get; set; }
+}
+
+public static class DshKitWinFast {
+    private static readonly char[] HexChars = "0123456789abcdef".ToCharArray();
+
+    private const uint GENERIC_READ = 0x80000000;
+    private const uint GENERIC_WRITE = 0x40000000;
+    private const uint DELETE_ACCESS = 0x00010000;
+    private const uint FILE_LIST_DIRECTORY = 0x0001;
+    private const uint FILE_READ_ATTRIBUTES = 0x0080;
+    private const uint FILE_WRITE_ATTRIBUTES = 0x0100;
+    private const uint FILE_SHARE_READ = 0x00000001;
+    private const uint FILE_SHARE_WRITE = 0x00000002;
+    private const uint FILE_SHARE_DELETE = 0x00000004;
+    private const uint CREATE_NEW = 1;
+    private const uint OPEN_EXISTING = 3;
+    private const uint FILE_ATTRIBUTE_READONLY = 0x00000001;
+    private const uint FILE_ATTRIBUTE_DIRECTORY = 0x00000010;
+    private const uint FILE_ATTRIBUTE_NORMAL = 0x00000080;
+    private const uint FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400;
+    private const uint FILE_FLAG_BACKUP_SEMANTICS = 0x02000000;
+    private const uint FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000;
+    private const uint FILE_FLAG_SEQUENTIAL_SCAN = 0x08000000;
+    private const int ERROR_FILE_NOT_FOUND = 2;
+    private const int ERROR_PATH_NOT_FOUND = 3;
+    private const int ERROR_ACCESS_DENIED = 5;
+    private const int ERROR_FILE_EXISTS = 80;
+    private const int ERROR_ALREADY_EXISTS = 183;
+    private const int FileBasicInfoClass = 0;
+    private const int FileDispositionInfoClass = 4;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BY_HANDLE_FILE_INFORMATION {
+        public uint FileAttributes;
+        public System.Runtime.InteropServices.ComTypes.FILETIME CreationTime;
+        public System.Runtime.InteropServices.ComTypes.FILETIME LastAccessTime;
+        public System.Runtime.InteropServices.ComTypes.FILETIME LastWriteTime;
+        public uint VolumeSerialNumber;
+        public uint FileSizeHigh;
+        public uint FileSizeLow;
+        public uint NumberOfLinks;
+        public uint FileIndexHigh;
+        public uint FileIndexLow;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FILE_DISPOSITION_INFO {
+        public byte DeleteFile;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FILE_BASIC_INFO {
+        public long CreationTime;
+        public long LastAccessTime;
+        public long LastWriteTime;
+        public long ChangeTime;
+        public uint FileAttributes;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern SafeFileHandle CreateFileW(
+        string lpFileName, uint dwDesiredAccess, uint dwShareMode, IntPtr lpSecurityAttributes,
+        uint dwCreationDisposition, uint dwFlagsAndAttributes, IntPtr hTemplateFile);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFileInformationByHandle(
+        SafeFileHandle hFile, out BY_HANDLE_FILE_INFORMATION lpFileInformation);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetFileInformationByHandle(
+        SafeFileHandle hFile, int FileInformationClass, IntPtr lpFileInformation, uint dwBufferSize);
+
+    private static int GetDop() {
+        int n = Environment.ProcessorCount;
+        if (n < 4) n = 4;
+        if (n > 16) n = 16;
+        return n;
+    }
+
+    private static string TrimTrailingSeparators(string path) {
+        if (string.IsNullOrEmpty(path)) return path;
+        string root = Path.GetPathRoot(path);
+        string trimmed = path.TrimEnd('\\', '/');
+        if (string.IsNullOrEmpty(trimmed) || (!string.IsNullOrEmpty(root) && trimmed.Length < root.TrimEnd('\\', '/').Length)) {
+            return path;
+        }
+        return trimmed;
+    }
+
+    private static void DisposeAll(List<SafeFileHandle> handles) {
+        for (int i = handles.Count - 1; i >= 0; i--) {
+            SafeFileHandle h = handles[i];
+            if (h != null && !h.IsClosed) {
+                h.Dispose();
+            }
+        }
+        handles.Clear();
+    }
+
+    private static SafeFileHandle OpenPinnedDirectory(string path, bool allowDeleteSelf, out uint attrs, out bool missing) {
+        missing = false;
+        attrs = 0;
+        uint access = FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES;
+        if (allowDeleteSelf) {
+            access |= DELETE_ACCESS | FILE_WRITE_ATTRIBUTES;
+        }
+        // Omit FILE_SHARE_DELETE so this directory cannot be renamed or replaced with a junction while pinned.
+        SafeFileHandle handle = CreateFileW(
+            path, access, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero,
+            OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero);
+        if (handle.IsInvalid) {
+            int err = Marshal.GetLastWin32Error();
+            handle.Dispose();
+            if (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND) {
+                missing = true;
+                return null;
+            }
+            throw new Win32Exception(err, "Cannot open directory: " + path);
+        }
+        BY_HANDLE_FILE_INFORMATION info;
+        if (!GetFileInformationByHandle(handle, out info)) {
+            int err = Marshal.GetLastWin32Error();
+            handle.Dispose();
+            throw new Win32Exception(err, "Cannot inspect directory: " + path);
+        }
+        attrs = info.FileAttributes;
+        return handle;
+    }
+
+    private static void ClearReadOnlyByHandle(SafeFileHandle handle, uint currentAttrs, string path) {
+        if ((currentAttrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0 || (currentAttrs & FILE_ATTRIBUTE_READONLY) == 0) {
+            return;
+        }
+        uint newAttrs = currentAttrs & ~FILE_ATTRIBUTE_READONLY;
+        if (newAttrs == 0) newAttrs = FILE_ATTRIBUTE_NORMAL;
+        FILE_BASIC_INFO basic = new FILE_BASIC_INFO();
+        basic.FileAttributes = newAttrs;
+        int size = Marshal.SizeOf(typeof(FILE_BASIC_INFO));
+        IntPtr ptr = Marshal.AllocHGlobal(size);
+        try {
+            Marshal.StructureToPtr(basic, ptr, false);
+            if (!SetFileInformationByHandle(handle, FileBasicInfoClass, ptr, (uint)size)) {
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Cannot clear ReadOnly: " + path);
+            }
+        } finally {
+            Marshal.FreeHGlobal(ptr);
+        }
+    }
+
+    private static void DeleteByHandle(SafeFileHandle handle, string path) {
+        FILE_DISPOSITION_INFO disp = new FILE_DISPOSITION_INFO();
+        disp.DeleteFile = 1;
+        int size = Marshal.SizeOf(typeof(FILE_DISPOSITION_INFO));
+        IntPtr ptr = Marshal.AllocHGlobal(size);
+        try {
+            Marshal.StructureToPtr(disp, ptr, false);
+            if (!SetFileInformationByHandle(handle, FileDispositionInfoClass, ptr, (uint)size)) {
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Cannot delete path: " + path);
+            }
+        } finally {
+            Marshal.FreeHGlobal(ptr);
+        }
+    }
+
+    private static SafeFileHandle OpenRegularFileForRead(string path, out bool missing) {
+        missing = false;
+        SafeFileHandle handle = CreateFileW(
+            path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, IntPtr.Zero,
+            OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_SEQUENTIAL_SCAN, IntPtr.Zero);
+        if (handle.IsInvalid) {
+            int err = Marshal.GetLastWin32Error();
+            handle.Dispose();
+            if (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND) {
+                missing = true;
+                return null;
+            }
+            throw new Win32Exception(err, "Cannot open file: " + path);
+        }
+        BY_HANDLE_FILE_INFORMATION info;
+        if (!GetFileInformationByHandle(handle, out info)) {
+            int err = Marshal.GetLastWin32Error();
+            handle.Dispose();
+            throw new Win32Exception(err, "Cannot inspect file: " + path);
+        }
+        if ((info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+            handle.Dispose();
+            throw new IOException("拒绝读取链接：" + path);
+        }
+        if ((info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+            handle.Dispose();
+            throw new IOException("Expected file, found directory: " + path);
+        }
+        return handle;
+    }
+
+    private static SafeFileHandle OpenRegularFileForWrite(string path) {
+        SafeFileHandle handle = CreateFileW(
+            path, GENERIC_WRITE | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES, 0, IntPtr.Zero,
+            CREATE_NEW, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero);
+        if (!handle.IsInvalid) {
+            return handle;
+        }
+        int err = Marshal.GetLastWin32Error();
+        handle.Dispose();
+        if (err != ERROR_FILE_EXISTS && err != ERROR_ALREADY_EXISTS) {
+            throw new Win32Exception(err, "Cannot create destination file: " + path);
+        }
+        handle = CreateFileW(
+            path, GENERIC_WRITE | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES, 0, IntPtr.Zero,
+            OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero);
+        if (handle.IsInvalid) {
+            int openErr = Marshal.GetLastWin32Error();
+            handle.Dispose();
+            if (openErr != ERROR_ACCESS_DENIED) {
+                throw new Win32Exception(openErr, "Cannot open destination file: " + path);
+            }
+            // Possibly ReadOnly: open attributes-only with NO_FOLLOW to inspect before clearing ReadOnly.
+            SafeFileHandle attrHandle = CreateFileW(
+                path, FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES, 0, IntPtr.Zero,
+                OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero);
+            if (attrHandle.IsInvalid) {
+                int attrErr = Marshal.GetLastWin32Error();
+                attrHandle.Dispose();
+                throw new Win32Exception(attrErr, "Cannot inspect destination file: " + path);
+            }
+            try {
+                BY_HANDLE_FILE_INFORMATION attrInfo;
+                if (!GetFileInformationByHandle(attrHandle, out attrInfo)) {
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), "Cannot inspect destination file: " + path);
+                }
+                if ((attrInfo.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+                    throw new IOException("拒绝写入链接：" + path);
+                }
+                if ((attrInfo.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+                    throw new IOException("Destination is a directory: " + path);
+                }
+                if (attrInfo.NumberOfLinks > 1) {
+                    throw new IOException("拒绝写入硬链接：" + path);
+                }
+                if ((attrInfo.FileAttributes & FILE_ATTRIBUTE_READONLY) == 0) {
+                    throw new Win32Exception(openErr, "Cannot open destination file: " + path);
+                }
+                ClearReadOnlyByHandle(attrHandle, attrInfo.FileAttributes, path);
+            } finally {
+                attrHandle.Dispose();
+            }
+            handle = CreateFileW(
+                path, GENERIC_WRITE | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES, 0, IntPtr.Zero,
+                OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero);
+            if (handle.IsInvalid) {
+                int retryErr = Marshal.GetLastWin32Error();
+                handle.Dispose();
+                throw new Win32Exception(retryErr, "Cannot reopen destination file: " + path);
+            }
+        }
+        BY_HANDLE_FILE_INFORMATION info;
+        if (!GetFileInformationByHandle(handle, out info)) {
+            int infoErr = Marshal.GetLastWin32Error();
+            handle.Dispose();
+            throw new Win32Exception(infoErr, "Cannot inspect destination file: " + path);
+        }
+        if ((info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+            handle.Dispose();
+            throw new IOException("拒绝写入链接：" + path);
+        }
+        if ((info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+            handle.Dispose();
+            throw new IOException("Destination is a directory: " + path);
+        }
+        if (info.NumberOfLinks > 1) {
+            handle.Dispose();
+            throw new IOException("拒绝写入硬链接：" + path);
+        }
+        return handle;
+    }
+
+    private static bool PinAncestorsFromAnchor(string anchorDir, string targetPath, bool includeLeaf, List<SafeFileHandle> pinnedDirs) {
+        if (string.IsNullOrEmpty(anchorDir)) return true;
+        string anchorTrim = TrimTrailingSeparators(Path.GetFullPath(anchorDir));
+        string targetTrim = TrimTrailingSeparators(Path.GetFullPath(targetPath));
+        string limitPath = includeLeaf ? targetTrim : TrimTrailingSeparators(Path.GetDirectoryName(targetTrim));
+        if (string.IsNullOrEmpty(limitPath)) return true;
+        if (!string.Equals(limitPath, anchorTrim, StringComparison.OrdinalIgnoreCase) &&
+            !limitPath.StartsWith(anchorTrim + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) {
+            throw new IOException("路径超出受管根目录：" + targetPath);
+        }
+        uint aAttrs;
+        bool aMissing;
+        SafeFileHandle ah = OpenPinnedDirectory(anchorTrim, false, out aAttrs, out aMissing);
+        if (aMissing) return false;
+        if ((aAttrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+            ah.Dispose();
+            throw new IOException("拒绝通过链接访问：" + anchorTrim);
+        }
+        if ((aAttrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+            ah.Dispose();
+            throw new IOException("Expected directory: " + anchorTrim);
+        }
+        pinnedDirs.Add(ah);
+        if (string.Equals(limitPath, anchorTrim, StringComparison.OrdinalIgnoreCase)) return true;
+        string rel = limitPath.Substring(anchorTrim.Length + 1);
+        string[] parts = rel.Split(new char[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+        string cur = anchorTrim;
+        for (int i = 0; i < parts.Length; i++) {
+            cur = cur + Path.DirectorySeparatorChar + parts[i];
+            uint dAttrs;
+            bool dMissing;
+            SafeFileHandle dh = OpenPinnedDirectory(cur, false, out dAttrs, out dMissing);
+            if (dMissing) return false;
+            if ((dAttrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+                dh.Dispose();
+                throw new IOException("拒绝通过链接访问：" + cur);
+            }
+            if ((dAttrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+                dh.Dispose();
+                throw new IOException("Expected directory: " + cur);
+            }
+            pinnedDirs.Add(dh);
+        }
+        return true;
+    }
+
+    private static void EnsurePinnedParentDir(string anchorDir, string targetPath, List<SafeFileHandle> pinnedDirs) {
+        string targetTrim = TrimTrailingSeparators(Path.GetFullPath(targetPath));
+        string parentDir = TrimTrailingSeparators(Path.GetDirectoryName(targetTrim));
+        if (string.IsNullOrEmpty(parentDir)) return;
+        if (string.IsNullOrEmpty(anchorDir)) {
+            uint pAttrs;
+            bool pMissing;
+            SafeFileHandle ph = OpenPinnedDirectory(parentDir, false, out pAttrs, out pMissing);
+            if (pMissing) {
+                Directory.CreateDirectory(parentDir);
+                ph = OpenPinnedDirectory(parentDir, false, out pAttrs, out pMissing);
+                if (pMissing) throw new IOException("Destination parent vanished: " + parentDir);
+            }
+            if ((pAttrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+                ph.Dispose();
+                throw new IOException("拒绝通过链接访问：" + parentDir);
+            }
+            if ((pAttrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+                ph.Dispose();
+                throw new IOException("Expected directory: " + parentDir);
+            }
+            pinnedDirs.Add(ph);
+            return;
+        }
+        string anchorTrim = TrimTrailingSeparators(Path.GetFullPath(anchorDir));
+        if (!string.Equals(parentDir, anchorTrim, StringComparison.OrdinalIgnoreCase) &&
+            !parentDir.StartsWith(anchorTrim + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) {
+            throw new IOException("路径超出受管根目录：" + targetPath);
+        }
+        uint aAttrs;
+        bool aMissing;
+        SafeFileHandle ah = OpenPinnedDirectory(anchorTrim, false, out aAttrs, out aMissing);
+        if (aMissing) {
+            Directory.CreateDirectory(anchorTrim);
+            ah = OpenPinnedDirectory(anchorTrim, false, out aAttrs, out aMissing);
+            if (aMissing) throw new IOException("Anchor directory vanished: " + anchorTrim);
+        }
+        if ((aAttrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+            ah.Dispose();
+            throw new IOException("拒绝通过链接访问：" + anchorTrim);
+        }
+        if ((aAttrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+            ah.Dispose();
+            throw new IOException("Expected directory: " + anchorTrim);
+        }
+        pinnedDirs.Add(ah);
+        if (string.Equals(parentDir, anchorTrim, StringComparison.OrdinalIgnoreCase)) return;
+        string rel = parentDir.Substring(anchorTrim.Length + 1);
+        string[] parts = rel.Split(new char[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+        string cur = anchorTrim;
+        for (int i = 0; i < parts.Length; i++) {
+            cur = cur + Path.DirectorySeparatorChar + parts[i];
+            uint dAttrs;
+            bool dMissing;
+            SafeFileHandle dh = OpenPinnedDirectory(cur, false, out dAttrs, out dMissing);
+            if (dMissing) {
+                Directory.CreateDirectory(cur);
+                dh = OpenPinnedDirectory(cur, false, out dAttrs, out dMissing);
+                if (dMissing) throw new IOException("Destination ancestor vanished: " + cur);
+            }
+            if ((dAttrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+                dh.Dispose();
+                throw new IOException("拒绝通过链接访问：" + cur);
+            }
+            if ((dAttrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+                dh.Dispose();
+                throw new IOException("Destination is not a directory: " + cur);
+            }
+            pinnedDirs.Add(dh);
+        }
+    }
+
+    public static void CopyFileNoLinks(string fromAnchor, string toAnchor, string fromFile, string toFile) {
+        List<SafeFileHandle> pinned = new List<SafeFileHandle>(32);
+        try {
+            if (!PinAncestorsFromAnchor(fromAnchor, fromFile, false, pinned)) {
+                throw new FileNotFoundException("Source ancestor missing: " + fromFile, fromFile);
+            }
+            EnsurePinnedParentDir(toAnchor, toFile, pinned);
+            bool srcMissing;
+            SafeFileHandle srcHandle = OpenRegularFileForRead(fromFile, out srcMissing);
+            if (srcMissing) throw new FileNotFoundException("Source file missing: " + fromFile, fromFile);
+            using (FileStream srcFs = new FileStream(srcHandle, FileAccess.Read, 65536)) {
+                SafeFileHandle dstHandle = OpenRegularFileForWrite(toFile);
+                using (FileStream dstFs = new FileStream(dstHandle, FileAccess.Write, 65536)) {
+                    dstFs.SetLength(0);
+                    srcFs.CopyTo(dstFs, 65536);
+                }
+            }
+        } finally {
+            DisposeAll(pinned);
+        }
+    }
+
+    public static bool MoveEntryNoLinks(string fromAnchor, string toAnchor, string fromPath, string toPath) {
+        List<SafeFileHandle> pinned = new List<SafeFileHandle>(32);
+        try {
+            if (!PinAncestorsFromAnchor(fromAnchor, fromPath, false, pinned)) {
+                throw new FileNotFoundException("Source ancestor missing: " + fromPath, fromPath);
+            }
+            EnsurePinnedParentDir(toAnchor, toPath, pinned);
+            SafeFileHandle dstProbe = CreateFileW(
+                toPath, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, IntPtr.Zero,
+                OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero);
+            if (!dstProbe.IsInvalid) {
+                BY_HANDLE_FILE_INFORMATION dInfo;
+                bool gotDst = GetFileInformationByHandle(dstProbe, out dInfo);
+                dstProbe.Dispose();
+                if (gotDst && (dInfo.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+                    throw new IOException("拒绝写入链接：" + toPath);
+                }
+                return false;
+            } else {
+                int de = Marshal.GetLastWin32Error();
+                dstProbe.Dispose();
+                if (de != ERROR_FILE_NOT_FOUND && de != ERROR_PATH_NOT_FOUND) {
+                    throw new Win32Exception(de, "Cannot inspect destination: " + toPath);
+                }
+            }
+            SafeFileHandle srcProbe = CreateFileW(
+                fromPath, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, IntPtr.Zero,
+                OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero);
+            if (srcProbe.IsInvalid) {
+                int se = Marshal.GetLastWin32Error();
+                srcProbe.Dispose();
+                throw new Win32Exception(se, "Cannot inspect source: " + fromPath);
+            }
+            BY_HANDLE_FILE_INFORMATION sInfo;
+            bool gotSrc = GetFileInformationByHandle(srcProbe, out sInfo);
+            srcProbe.Dispose();
+            if (!gotSrc) {
+                throw new IOException("Cannot inspect source: " + fromPath);
+            }
+            if ((sInfo.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) {
+                Directory.Move(fromPath, toPath);
+            } else {
+                File.Move(fromPath, toPath);
+            }
+            return true;
+        } finally {
+            DisposeAll(pinned);
+        }
+    }
+
+    public static void CopyRootLinkNoLinks(string fromAnchor, string toAnchor, string fromPath, string toPath, Action<string, string> copyLink) {
+        List<SafeFileHandle> pinned = new List<SafeFileHandle>(32);
+        try {
+            if (!PinAncestorsFromAnchor(fromAnchor, fromPath, false, pinned)) {
+                throw new FileNotFoundException("Source ancestor missing: " + fromPath, fromPath);
+            }
+            EnsurePinnedParentDir(toAnchor, toPath, pinned);
+            SafeFileHandle srcProbe = CreateFileW(
+                fromPath, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, IntPtr.Zero,
+                OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero);
+            if (srcProbe.IsInvalid) {
+                int se = Marshal.GetLastWin32Error();
+                srcProbe.Dispose();
+                throw new Win32Exception(se, "Cannot inspect source link: " + fromPath);
+            }
+            BY_HANDLE_FILE_INFORMATION sInfo;
+            bool gotSrc = GetFileInformationByHandle(srcProbe, out sInfo);
+            srcProbe.Dispose();
+            if (!gotSrc || (sInfo.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0) {
+                throw new IOException("源链接类型已变化：" + fromPath);
+            }
+            SafeFileHandle dstProbe = CreateFileW(
+                toPath, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, IntPtr.Zero,
+                OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero);
+            if (!dstProbe.IsInvalid) {
+                BY_HANDLE_FILE_INFORMATION dInfo;
+                bool gotDst = GetFileInformationByHandle(dstProbe, out dInfo);
+                dstProbe.Dispose();
+                if (gotDst && (dInfo.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+                    throw new IOException("拒绝写入链接：" + toPath);
+                }
+                throw new IOException("链接目标已存在：" + toPath);
+            } else {
+                int de = Marshal.GetLastWin32Error();
+                dstProbe.Dispose();
+                if (de != ERROR_FILE_NOT_FOUND && de != ERROR_PATH_NOT_FOUND) {
+                    throw new Win32Exception(de, "Cannot inspect destination link: " + toPath);
+                }
+            }
+            if (copyLink == null) {
+                throw new InvalidOperationException("Missing link copy callback for: " + fromPath);
+            }
+            copyLink(fromPath, toPath);
+        } finally {
+            DisposeAll(pinned);
+        }
+    }
+
+    public static byte[] ReadFileBytesNoFollow(string anchorDir, string filePath) {
+        List<SafeFileHandle> pinned = new List<SafeFileHandle>(16);
+        try {
+            if (!PinAncestorsFromAnchor(anchorDir, filePath, false, pinned)) {
+                throw new FileNotFoundException("Ancestor missing: " + filePath, filePath);
+            }
+            bool missing;
+            SafeFileHandle fh = OpenRegularFileForRead(filePath, out missing);
+            if (missing) {
+                throw new FileNotFoundException("File missing: " + filePath, filePath);
+            }
+            using (FileStream fs = new FileStream(fh, FileAccess.Read, 65536)) {
+                using (MemoryStream ms = new MemoryStream()) {
+                    fs.CopyTo(ms, 65536);
+                    return ms.ToArray();
+                }
+            }
+        } finally {
+            DisposeAll(pinned);
+        }
+    }
+
+    public static bool VerifySingleFileHash(string anchorDir, string filePath, string expectedHex) {
+        List<SafeFileHandle> pinned = new List<SafeFileHandle>(16);
+        try {
+            if (!PinAncestorsFromAnchor(anchorDir, filePath, false, pinned)) {
+                return false;
+            }
+            using (SHA256 sha = SHA256.Create()) {
+                string actual = ComputeFileSha256NoFollow(filePath, sha);
+                return string.Equals(actual, expectedHex, StringComparison.OrdinalIgnoreCase);
+            }
+        } catch (IOException) {
+            return false;
+        } catch (UnauthorizedAccessException) {
+            return false;
+        } catch (Win32Exception) {
+            return false;
+        } finally {
+            DisposeAll(pinned);
+        }
+    }
+
+    private static string ToHexLower(byte[] bytes) {
+        char[] c = new char[bytes.Length * 2];
+        for (int i = 0; i < bytes.Length; i++) {
+            int b = bytes[i];
+            c[i * 2] = HexChars[b >> 4];
+            c[i * 2 + 1] = HexChars[b & 0x0F];
+        }
+        return new string(c);
+    }
+
+    private static string ComputeFileSha256NoFollow(string path, SHA256 sha) {
+        bool missing;
+        SafeFileHandle handle = OpenRegularFileForRead(path, out missing);
+        if (missing) {
+            throw new FileNotFoundException("File missing: " + path, path);
+        }
+        using (FileStream fs = new FileStream(handle, FileAccess.Read, 65536)) {
+            return ToHexLower(sha.ComputeHash(fs));
+        }
+    }
+
+    private static string GetRelativePosix(string baseTrimmed, string basePrefix, string fullPath) {
+        if (fullPath.StartsWith(basePrefix, StringComparison.OrdinalIgnoreCase)) {
+            return fullPath.Substring(baseTrimmed.Length + 1).Replace('\\', '/');
+        }
+        return Path.GetFileName(fullPath);
+    }
+
+    public static DshKitTreeEntry[] ScanAndHash(string rootDir) {
+        string baseTrimmed = TrimTrailingSeparators(rootDir);
+        string basePrefix = baseTrimmed + Path.DirectorySeparatorChar;
+        List<DshKitTreeEntry> entries = new List<DshKitTreeEntry>(1024);
+        List<SafeFileHandle> pinnedDirs = new List<SafeFileHandle>(256);
+        try {
+            uint rootAttrs;
+            bool rootMissing;
+            SafeFileHandle rootHandle = OpenPinnedDirectory(baseTrimmed, false, out rootAttrs, out rootMissing);
+            if (rootMissing) throw new DirectoryNotFoundException("Directory not found: " + baseTrimmed);
+            if ((rootAttrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+                rootHandle.Dispose();
+                throw new IOException("拒绝扫描链接目录：" + baseTrimmed);
+            }
+            if ((rootAttrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+                rootHandle.Dispose();
+                throw new IOException("Expected directory: " + baseTrimmed);
+            }
+            pinnedDirs.Add(rootHandle);
+            Stack<string> stack = new Stack<string>();
+            stack.Push(baseTrimmed);
+            while (stack.Count > 0) {
+                string dir = stack.Pop();
+                DirectoryInfo di = new DirectoryInfo(dir);
+                FileSystemInfo[] items = di.GetFileSystemInfos();
+                for (int i = 0; i < items.Length; i++) {
+                    FileSystemInfo item = items[i];
+                    FileAttributes attrs = item.Attributes;
+                    bool isLink = (attrs & FileAttributes.ReparsePoint) != 0;
+                    bool isDir = (attrs & FileAttributes.Directory) != 0;
+                    if (isDir && !isLink) {
+                        uint childAttrs;
+                        bool childMissing;
+                        SafeFileHandle childHandle = OpenPinnedDirectory(item.FullName, false, out childAttrs, out childMissing);
+                        if (childMissing) continue;
+                        if ((childAttrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+                            childHandle.Dispose();
+                            isLink = true;
+                        } else if ((childAttrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+                            childHandle.Dispose();
+                            isDir = false;
+                        } else {
+                            pinnedDirs.Add(childHandle);
+                            stack.Push(item.FullName);
+                        }
+                    }
+                    DshKitTreeEntry entry = new DshKitTreeEntry();
+                    entry.RelPath = GetRelativePosix(baseTrimmed, basePrefix, item.FullName);
+                    entry.FullPath = item.FullName;
+                    entry.IsLink = isLink;
+                    entry.Type = isLink ? null : (isDir ? "dir" : "file");
+                    entry.Sha256 = null;
+                    entries.Add(entry);
+                }
+            }
+            ParallelOptions opts = new ParallelOptions();
+            opts.MaxDegreeOfParallelism = GetDop();
+            try {
+                Parallel.For(0, entries.Count, opts,
+                    delegate { return SHA256.Create(); },
+                    delegate (int i, ParallelLoopState state, SHA256 sha) {
+                        DshKitTreeEntry e = entries[i];
+                        if (!e.IsLink && e.Type == "file") {
+                            e.Sha256 = ComputeFileSha256NoFollow(e.FullPath, sha);
+                        }
+                        return sha;
+                    },
+                    delegate (SHA256 sha) { sha.Dispose(); }
+                );
+            } catch (AggregateException ae) {
+                if (ae.InnerExceptions.Count > 0) throw ae.InnerExceptions[0];
+                throw;
+            }
+            return entries.ToArray();
+        } finally {
+            DisposeAll(pinnedDirs);
+        }
+    }
+
+    public static string JsonArrayToNdjson(string json) {
+        if (string.IsNullOrEmpty(json)) return null;
+        int start = 0;
+        int end = json.Length - 1;
+        while (start <= end && char.IsWhiteSpace(json[start])) start++;
+        while (end >= start && char.IsWhiteSpace(json[end])) end--;
+        if (end - start < 1 || json[start] != '[' || json[end] != ']') return null;
+        if (start + 1 == end) return "";
+        StringBuilder sb = new StringBuilder(end - start);
+        bool inString = false;
+        bool escape = false;
+        int depth = 0;
+        for (int i = start + 1; i < end; i++) {
+            char c = json[i];
+            if (inString) {
+                sb.Append(c);
+                if (escape) {
+                    escape = false;
+                } else if (c == '\\') {
+                    escape = true;
+                } else if (c == '"') {
+                    inString = false;
+                }
+            } else {
+                if (c == '"') {
+                    inString = true;
+                    sb.Append(c);
+                } else if (c == '{' || c == '[') {
+                    depth++;
+                    sb.Append(c);
+                } else if (c == '}' || c == ']') {
+                    depth--;
+                    if (depth < 0) return null;
+                    sb.Append(c);
+                } else if (c == ',' && depth == 0) {
+                    sb.Append('\n');
+                } else if (depth == 0 && (c == ' ' || c == '\t' || c == '\r' || c == '\n')) {
+                    // skip inter-element whitespace
+                } else {
+                    sb.Append(c);
+                }
+            }
+        }
+        if (inString || depth != 0) return null;
+        return sb.ToString();
+    }
+
+    private static SafeFileHandle CreateOrOpenPinnedDestDir(string dstDir) {
+        uint attrs;
+        bool missing;
+        SafeFileHandle handle = OpenPinnedDirectory(dstDir, false, out attrs, out missing);
+        if (missing) {
+            Directory.CreateDirectory(dstDir);
+            handle = OpenPinnedDirectory(dstDir, false, out attrs, out missing);
+            if (missing) throw new IOException("Destination directory vanished: " + dstDir);
+        }
+        if ((attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+            handle.Dispose();
+            throw new IOException("拒绝写入链接：" + dstDir);
+        }
+        if ((attrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+            handle.Dispose();
+            throw new IOException("Destination is not a directory: " + dstDir);
+        }
+        return handle;
+    }
+
+    public static void CopyDirectoryNoLinks(string fromAnchor, string toAnchor, string fromDir, string toDir, Action<string, string> copyLink) {
+        List<SafeFileHandle> pinnedDirs = new List<SafeFileHandle>(512);
+        List<string[]> files = new List<string[]>(1024);
+        List<string[]> links = new List<string[]>();
+        try {
+            if (!PinAncestorsFromAnchor(fromAnchor, fromDir, false, pinnedDirs)) {
+                throw new DirectoryNotFoundException("Source ancestor not found: " + fromDir);
+            }
+            EnsurePinnedParentDir(toAnchor, toDir, pinnedDirs);
+            uint srcRootAttrs;
+            bool srcMissing;
+            SafeFileHandle srcRoot = OpenPinnedDirectory(fromDir, false, out srcRootAttrs, out srcMissing);
+            if (srcMissing) throw new DirectoryNotFoundException("Source directory not found: " + fromDir);
+            if ((srcRootAttrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+                srcRoot.Dispose();
+                throw new IOException("拒绝读取链接目录：" + fromDir);
+            }
+            if ((srcRootAttrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+                srcRoot.Dispose();
+                throw new IOException("Source is not a directory: " + fromDir);
+            }
+            pinnedDirs.Add(srcRoot);
+            pinnedDirs.Add(CreateOrOpenPinnedDestDir(toDir));
+
+            Stack<string[]> stack = new Stack<string[]>();
+            stack.Push(new string[] { fromDir, toDir });
+            while (stack.Count > 0) {
+                string[] pair = stack.Pop();
+                string srcDir = pair[0];
+                string dstDir = pair[1];
+                DirectoryInfo di = new DirectoryInfo(srcDir);
+                FileSystemInfo[] items = di.GetFileSystemInfos();
+                for (int i = 0; i < items.Length; i++) {
+                    FileSystemInfo item = items[i];
+                    string dstPath = Path.Combine(dstDir, item.Name);
+                    FileAttributes srcAttrs = item.Attributes;
+                    bool isSrcLink = (srcAttrs & FileAttributes.ReparsePoint) != 0;
+                    bool isSrcDir = (srcAttrs & FileAttributes.Directory) != 0;
+                    if (isSrcLink) {
+                        uint dstAttrs;
+                        bool dstMissing;
+                        SafeFileHandle existing = CreateFileW(
+                            dstPath, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, IntPtr.Zero,
+                            OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero);
+                        dstMissing = existing.IsInvalid;
+                        if (!dstMissing) {
+                            BY_HANDLE_FILE_INFORMATION dInfo;
+                            bool gotInfo = GetFileInformationByHandle(existing, out dInfo);
+                            dstAttrs = gotInfo ? dInfo.FileAttributes : 0;
+                            existing.Dispose();
+                            if (gotInfo && (dstAttrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+                                throw new IOException("拒绝写入链接：" + dstPath);
+                            }
+                        } else {
+                            int e = Marshal.GetLastWin32Error();
+                            existing.Dispose();
+                            if (e != ERROR_FILE_NOT_FOUND && e != ERROR_PATH_NOT_FOUND) {
+                                throw new Win32Exception(e, "Cannot inspect destination: " + dstPath);
+                            }
+                        }
+                        links.Add(new string[] { item.FullName, dstPath });
+                    } else if (isSrcDir) {
+                        uint childSrcAttrs;
+                        bool childSrcMissing;
+                        SafeFileHandle childSrcHandle = OpenPinnedDirectory(item.FullName, false, out childSrcAttrs, out childSrcMissing);
+                        if (childSrcMissing) continue;
+                        if ((childSrcAttrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+                            childSrcHandle.Dispose();
+                            links.Add(new string[] { item.FullName, dstPath });
+                            continue;
+                        }
+                        if ((childSrcAttrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+                            childSrcHandle.Dispose();
+                            files.Add(new string[] { item.FullName, dstPath });
+                            continue;
+                        }
+                        pinnedDirs.Add(childSrcHandle);
+                        pinnedDirs.Add(CreateOrOpenPinnedDestDir(dstPath));
+                        stack.Push(new string[] { item.FullName, dstPath });
+                    } else {
+                        // Validate destination is not currently a reparse point before any copy starts.
+                        SafeFileHandle probe = CreateFileW(
+                            dstPath, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, IntPtr.Zero,
+                            OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero);
+                        if (!probe.IsInvalid) {
+                            BY_HANDLE_FILE_INFORMATION dInfo;
+                            bool gotInfo = GetFileInformationByHandle(probe, out dInfo);
+                            probe.Dispose();
+                            if (gotInfo && (dInfo.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+                                throw new IOException("拒绝写入链接：" + dstPath);
+                            }
+                        } else {
+                            int e = Marshal.GetLastWin32Error();
+                            probe.Dispose();
+                            if (e != ERROR_FILE_NOT_FOUND && e != ERROR_PATH_NOT_FOUND) {
+                                throw new Win32Exception(e, "Cannot inspect destination: " + dstPath);
+                            }
+                        }
+                        files.Add(new string[] { item.FullName, dstPath });
+                    }
+                }
+            }
+            ParallelOptions opts = new ParallelOptions();
+            opts.MaxDegreeOfParallelism = 8;
+            try {
+                Parallel.ForEach(files, opts, delegate (string[] pair) {
+                    string src = pair[0];
+                    string dst = pair[1];
+                    bool srcMissingInner;
+                    SafeFileHandle srcHandle = OpenRegularFileForRead(src, out srcMissingInner);
+                    if (srcMissingInner) throw new FileNotFoundException("Source file missing: " + src, src);
+                    using (FileStream srcFs = new FileStream(srcHandle, FileAccess.Read, 65536)) {
+                        SafeFileHandle dstHandle = OpenRegularFileForWrite(dst);
+                        using (FileStream dstFs = new FileStream(dstHandle, FileAccess.Write, 65536)) {
+                            dstFs.SetLength(0);
+                            srcFs.CopyTo(dstFs, 65536);
+                        }
+                    }
+                });
+            } catch (AggregateException ae) {
+                if (ae.InnerExceptions.Count > 0) throw ae.InnerExceptions[0];
+                throw;
+            }
+            for (int i = 0; i < links.Count; i++) {
+                string srcLink = links[i][0];
+                string dstLink = links[i][1];
+                // Re-verify source is still a reparse point and destination is absent while directory handles remain pinned.
+                SafeFileHandle srcProbe = CreateFileW(
+                    srcLink, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, IntPtr.Zero,
+                    OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero);
+                if (srcProbe.IsInvalid) {
+                    int se = Marshal.GetLastWin32Error();
+                    srcProbe.Dispose();
+                    throw new Win32Exception(se, "Cannot inspect source link: " + srcLink);
+                }
+                BY_HANDLE_FILE_INFORMATION sInfo;
+                bool gotSrc = GetFileInformationByHandle(srcProbe, out sInfo);
+                srcProbe.Dispose();
+                if (!gotSrc || (sInfo.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0) {
+                    throw new IOException("源链接类型已变化：" + srcLink);
+                }
+                SafeFileHandle dstProbe = CreateFileW(
+                    dstLink, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, IntPtr.Zero,
+                    OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero);
+                if (!dstProbe.IsInvalid) {
+                    BY_HANDLE_FILE_INFORMATION dInfo;
+                    bool gotDst = GetFileInformationByHandle(dstProbe, out dInfo);
+                    dstProbe.Dispose();
+                    if (gotDst && (dInfo.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+                        throw new IOException("拒绝写入链接：" + dstLink);
+                    }
+                    throw new IOException("链接目标已存在：" + dstLink);
+                } else {
+                    int de = Marshal.GetLastWin32Error();
+                    dstProbe.Dispose();
+                    if (de != ERROR_FILE_NOT_FOUND && de != ERROR_PATH_NOT_FOUND) {
+                        throw new Win32Exception(de, "Cannot inspect destination link: " + dstLink);
+                    }
+                }
+                if (copyLink == null) {
+                    throw new InvalidOperationException("Missing link copy callback for: " + srcLink);
+                }
+                copyLink(srcLink, dstLink);
+            }
+        } finally {
+            DisposeAll(pinnedDirs);
+        }
+    }
+
+    private static void DeleteLeafNoFollow(string path, bool mustBeLink) {
+        SafeFileHandle handle = CreateFileW(
+            path, FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES | DELETE_ACCESS,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, IntPtr.Zero,
+            OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, IntPtr.Zero);
+        if (handle.IsInvalid) {
+            int err = Marshal.GetLastWin32Error();
+            handle.Dispose();
+            if (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND) return;
+            throw new Win32Exception(err, "Cannot open path for deletion: " + path);
+        }
+        try {
+            BY_HANDLE_FILE_INFORMATION info;
+            if (!GetFileInformationByHandle(handle, out info)) {
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Cannot inspect path for deletion: " + path);
+            }
+            bool isDir = (info.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+            bool isLink = (info.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+            if (mustBeLink && !isLink) {
+                throw new IOException("Expected link before deletion: " + path);
+            }
+            if (isDir && !isLink) {
+                throw new IOException("Unexpected directory replaced leaf during deletion: " + path);
+            }
+            if (!isLink && (info.FileAttributes & FILE_ATTRIBUTE_READONLY) != 0) {
+                ClearReadOnlyByHandle(handle, info.FileAttributes, path);
+            }
+            DeleteByHandle(handle, path);
+        } finally {
+            handle.Dispose();
+        }
+    }
+
+    public static void RemoveTreeNoFollow(string anchorDir, string path) {
+        List<SafeFileHandle> ancestorHandles = new List<SafeFileHandle>(16);
+        try {
+            if (!PinAncestorsFromAnchor(anchorDir, path, false, ancestorHandles)) {
+                return;
+            }
+            uint rootAttrs;
+            bool rootMissing;
+            SafeFileHandle rootHandle = OpenPinnedDirectory(path, true, out rootAttrs, out rootMissing);
+            if (rootMissing) return;
+            bool isRootDir = (rootAttrs & FILE_ATTRIBUTE_DIRECTORY) != 0;
+            bool isRootLink = (rootAttrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+            if (!isRootDir || isRootLink) {
+                try {
+                    if (!isRootLink && (rootAttrs & FILE_ATTRIBUTE_READONLY) != 0) {
+                        ClearReadOnlyByHandle(rootHandle, rootAttrs, path);
+                    }
+                    DeleteByHandle(rootHandle, path);
+                } finally {
+                    rootHandle.Dispose();
+                }
+                return;
+            }
+            List<string> files = new List<string>(1024);
+            List<string> linkDirs = new List<string>();
+            List<string> realDirPaths = new List<string>(256);
+            List<SafeFileHandle> realDirHandles = new List<SafeFileHandle>(256);
+            List<uint> realDirAttrs = new List<uint>(256);
+            try {
+                realDirPaths.Add(path);
+                realDirHandles.Add(rootHandle);
+                realDirAttrs.Add(rootAttrs);
+                Stack<string> stack = new Stack<string>();
+                stack.Push(path);
+                while (stack.Count > 0) {
+                    string dir = stack.Pop();
+                    DirectoryInfo di = new DirectoryInfo(dir);
+                    FileSystemInfo[] items = di.GetFileSystemInfos();
+                    for (int i = 0; i < items.Length; i++) {
+                        FileSystemInfo item = items[i];
+                        FileAttributes attrs = item.Attributes;
+                        bool isDir = (attrs & FileAttributes.Directory) != 0;
+                        bool isLink = (attrs & FileAttributes.ReparsePoint) != 0;
+                        if (isDir && isLink) {
+                            linkDirs.Add(item.FullName);
+                        } else if (isDir) {
+                            uint childAttrs;
+                            bool childMissing;
+                            SafeFileHandle childHandle = OpenPinnedDirectory(item.FullName, true, out childAttrs, out childMissing);
+                            if (childMissing) continue;
+                            if ((childAttrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0) {
+                                childHandle.Dispose();
+                                linkDirs.Add(item.FullName);
+                            } else if ((childAttrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+                                childHandle.Dispose();
+                                files.Add(item.FullName);
+                            } else {
+                                realDirPaths.Add(item.FullName);
+                                realDirHandles.Add(childHandle);
+                                realDirAttrs.Add(childAttrs);
+                                stack.Push(item.FullName);
+                            }
+                        } else {
+                            files.Add(item.FullName);
+                        }
+                    }
+                }
+                ParallelOptions opts = new ParallelOptions();
+                opts.MaxDegreeOfParallelism = 8;
+                try {
+                    Parallel.ForEach(files, opts, delegate (string f) {
+                        DeleteLeafNoFollow(f, false);
+                    });
+                } catch (AggregateException ae) {
+                    if (ae.InnerExceptions.Count > 0) throw ae.InnerExceptions[0];
+                    throw;
+                }
+                for (int i = 0; i < linkDirs.Count; i++) {
+                    DeleteLeafNoFollow(linkDirs[i], true);
+                }
+                for (int i = realDirHandles.Count - 1; i >= 0; i--) {
+                    SafeFileHandle h = realDirHandles[i];
+                    realDirHandles[i] = null;
+                    try {
+                        if ((realDirAttrs[i] & FILE_ATTRIBUTE_READONLY) != 0) {
+                            ClearReadOnlyByHandle(h, realDirAttrs[i], realDirPaths[i]);
+                        }
+                        DeleteByHandle(h, realDirPaths[i]);
+                    } finally {
+                        if (h != null && !h.IsClosed) h.Dispose();
+                    }
+                }
+            } finally {
+                DisposeAll(realDirHandles);
+            }
+        } finally {
+            DisposeAll(ancestorHandles);
+        }
+    }
+
+    public static string VerifyFileHashes(string anchorDir, string rootDir, string[] paths, string[] expectedHex, string[] labels) {
+        if (paths.Length != expectedHex.Length || paths.Length != labels.Length) {
+            throw new ArgumentException("VerifyFileHashes array length mismatch.");
+        }
+        string rootTrimmed = TrimTrailingSeparators(Path.GetFullPath(rootDir));
+        string rootPrefix = rootTrimmed + Path.DirectorySeparatorChar;
+        Dictionary<string, SafeFileHandle> pinned = new Dictionary<string, SafeFileHandle>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> badDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        List<SafeFileHandle> handleList = new List<SafeFileHandle>(64);
+        try {
+            try {
+                if (!string.IsNullOrEmpty(anchorDir) &&
+                    !string.Equals(TrimTrailingSeparators(Path.GetFullPath(anchorDir)), rootTrimmed, StringComparison.OrdinalIgnoreCase) &&
+                    !PinAncestorsFromAnchor(anchorDir, rootTrimmed, false, handleList)) {
+                    return labels.Length > 0 ? labels[0] : rootTrimmed;
+                }
+            } catch (IOException) {
+                return labels.Length > 0 ? labels[0] : rootTrimmed;
+            } catch (Win32Exception) {
+                return labels.Length > 0 ? labels[0] : rootTrimmed;
+            }
+            uint rootAttrs;
+            bool rootMissing;
+            SafeFileHandle rootHandle = OpenPinnedDirectory(rootTrimmed, false, out rootAttrs, out rootMissing);
+            if (rootMissing || (rootAttrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0 || (rootAttrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+                if (rootHandle != null) rootHandle.Dispose();
+                return labels.Length > 0 ? labels[0] : rootTrimmed;
+            }
+            pinned[rootTrimmed] = rootHandle;
+            handleList.Add(rootHandle);
+
+            bool[] pathBlocked = new bool[paths.Length];
+            for (int i = 0; i < paths.Length; i++) {
+                string full = Path.GetFullPath(paths[i]);
+                if (!full.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase)) {
+                    pathBlocked[i] = true;
+                    continue;
+                }
+                string parent = Path.GetDirectoryName(full);
+                if (string.IsNullOrEmpty(parent)) {
+                    pathBlocked[i] = true;
+                    continue;
+                }
+                string relDir = parent.Length <= rootTrimmed.Length ? "" : parent.Substring(rootTrimmed.Length + 1);
+                if (relDir.Length == 0) continue;
+                string[] parts = relDir.Split(new char[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+                string cur = rootTrimmed;
+                for (int j = 0; j < parts.Length; j++) {
+                    cur = cur + Path.DirectorySeparatorChar + parts[j];
+                    if (badDirs.Contains(cur)) {
+                        pathBlocked[i] = true;
+                        break;
+                    }
+                    if (!pinned.ContainsKey(cur)) {
+                        uint dAttrs;
+                        bool dMissing;
+                        try {
+                            SafeFileHandle dh = OpenPinnedDirectory(cur, false, out dAttrs, out dMissing);
+                            if (dMissing || (dAttrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0 || (dAttrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+                                if (dh != null) dh.Dispose();
+                                badDirs.Add(cur);
+                                pathBlocked[i] = true;
+                                break;
+                            }
+                            pinned[cur] = dh;
+                            handleList.Add(dh);
+                        } catch (IOException) {
+                            badDirs.Add(cur);
+                            pathBlocked[i] = true;
+                            break;
+                        } catch (Win32Exception) {
+                            badDirs.Add(cur);
+                            pathBlocked[i] = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            int firstFail = int.MaxValue;
+            object failLock = new object();
+            ParallelOptions opts = new ParallelOptions();
+            opts.MaxDegreeOfParallelism = GetDop();
+            Parallel.For(0, paths.Length, opts,
+                delegate { return SHA256.Create(); },
+                delegate (int i, ParallelLoopState state, SHA256 sha) {
+                    if (i >= Volatile.Read(ref firstFail)) return sha;
+                    bool ok = false;
+                    if (!pathBlocked[i]) {
+                        try {
+                            string actual = ComputeFileSha256NoFollow(paths[i], sha);
+                            ok = string.Equals(actual, expectedHex[i], StringComparison.OrdinalIgnoreCase);
+                        } catch (IOException) {
+                            ok = false;
+                        } catch (UnauthorizedAccessException) {
+                            ok = false;
+                        } catch (Win32Exception) {
+                            ok = false;
+                        }
+                    }
+                    if (!ok) {
+                        lock (failLock) {
+                            if (i < firstFail) firstFail = i;
+                        }
+                    }
+                    return sha;
+                },
+                delegate (SHA256 sha) { sha.Dispose(); }
+            );
+            return firstFail == int.MaxValue ? null : labels[firstFail];
+        } finally {
+            DisposeAll(handleList);
+        }
+    }
+
+    public static void CheckTreePathBudget(string prefix, string targetRel, string dirPath) {
+        string baseTrimmed = TrimTrailingSeparators(dirPath);
+        List<SafeFileHandle> pinnedDirs = new List<SafeFileHandle>(256);
+        try {
+            uint rootAttrs;
+            bool rootMissing;
+            SafeFileHandle rootHandle = OpenPinnedDirectory(baseTrimmed, false, out rootAttrs, out rootMissing);
+            if (rootMissing) return;
+            if ((rootAttrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0 || (rootAttrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+                rootHandle.Dispose();
+                return;
+            }
+            pinnedDirs.Add(rootHandle);
+            Stack<string> stack = new Stack<string>();
+            stack.Push(baseTrimmed);
+            while (stack.Count > 0) {
+                string dir = stack.Pop();
+                DirectoryInfo di = new DirectoryInfo(dir);
+                FileSystemInfo[] items = di.GetFileSystemInfos();
+                for (int i = 0; i < items.Length; i++) {
+                    FileSystemInfo item = items[i];
+                    FileAttributes attrs = item.Attributes;
+                    bool isDir = (attrs & FileAttributes.Directory) != 0;
+                    bool isLink = (attrs & FileAttributes.ReparsePoint) != 0;
+                    string relative = targetRel + "/" + item.FullName.Substring(baseTrimmed.Length + 1);
+                    int limit = isDir ? 247 : 259;
+                    int length = prefix.Length + relative.Length;
+                    if (length > limit) {
+                        throw new IOException("Windows MAX_PATH: " + length + " > " + limit + " (" + prefix + relative + ")。请缩短 DSH 数据目录或文件路径。");
+                    }
+                    if (isDir && !isLink) {
+                        uint childAttrs;
+                        bool childMissing;
+                        SafeFileHandle childHandle = OpenPinnedDirectory(item.FullName, false, out childAttrs, out childMissing);
+                        if (childMissing) continue;
+                        if ((childAttrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0 || (childAttrs & FILE_ATTRIBUTE_DIRECTORY) == 0) {
+                            childHandle.Dispose();
+                            continue;
+                        }
+                        pinnedDirs.Add(childHandle);
+                        stack.Push(item.FullName);
+                    }
+                }
+            }
+        } finally {
+            DisposeAll(pinnedDirs);
+        }
+    }
+}
+'@
+}
 
 function Read-Json([string]$Path) { Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json }
 function Write-Json([string]$Path,$Value) { $text = $Value | ConvertTo-Json -Depth 40; [IO.File]::WriteAllText($Path,$text,(New-Object Text.UTF8Encoding($false))) }
@@ -68,7 +1289,19 @@ function Assert-KitHomeSafe([string]$HomeDir) {
             if (Test-IsLink $scope.FullName) { throw "依赖作用域不能为链接：$($scope.Name)" }
         }
     }
+    $script:KitHomeAnchor = $full
     return $full
+}
+function Get-KitAnchorForPath([string]$Path) {
+    if (-not $script:KitHomeAnchor) { return $null }
+    try {
+        $full = Full-Path $Path
+        if ($full.Equals($script:KitHomeAnchor, [StringComparison]::OrdinalIgnoreCase) -or
+            $full.StartsWith($script:KitHomeAnchor + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+            return $script:KitHomeAnchor
+        }
+    } catch {}
+    return $null
 }
 function Resolve-DshExe([string]$DshExe) {
     if ($DshExe) { $p = Full-Path $DshExe; if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { throw "找不到 DSH 程序：$p" }; return $p }
@@ -342,30 +1575,32 @@ function Expand-TrustedElectronArchive([string]$Archive,[string]$Destination,[st
         if (-not (Test-Path -LiteralPath (Join-Path $Destination 'electron.exe') -PathType Leaf)) { throw 'Electron 可执行文件缺失。' }
     }
 }
-function Copy-Tree([string]$From,[string]$To,[switch]$Move) {
+function Copy-Tree([string]$From,[string]$To,[switch]$Move,[string]$FromAnchor,[string]$ToAnchor) {
     if ($script:KitIsWindows) {
-        $item = Get-Item -LiteralPath $From -Force
-        $null = [IO.Directory]::CreateDirectory((Split-Path $To -Parent))
-        if (Test-IsLink $To) { throw "拒绝写入链接：$To" }
-        if ($Move -and !(Test-Path -LiteralPath $To)) {
-            if ($item.PSIsContainer) { [IO.Directory]::Move($From,$To) }
-            else { [IO.File]::Move($From,$To) }
-            return
+        Initialize-KitWinFast
+        $fAnc = if ($FromAnchor) { $FromAnchor } else { Get-KitAnchorForPath $From }
+        $tAnc = if ($ToAnchor) { $ToAnchor } else { Get-KitAnchorForPath $To }
+        if ($Move -and [DshKitWinFast]::MoveEntryNoLinks($fAnc, $tAnc, $From, $To)) { return }
+        $copyLink = {
+            param([string]$srcLink, [string]$dstLink)
+            $li = Get-Item -LiteralPath $srcLink -Force
+            if (-not ($li.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "源链接类型已变化：$srcLink" }
+            $target = Get-LinkValue $li
+            if ($li.LinkType -eq 'Junction') {
+                $null = New-Item -ItemType Junction -Path $dstLink -Target $target
+            } elseif ($li.LinkType -eq 'SymbolicLink') {
+                $null = New-Item -ItemType SymbolicLink -Path $dstLink -Target $target
+            } else { throw "不支持的链接：$srcLink" }
         }
+        $item = Get-Item -LiteralPath $From -Force
         if (Test-IsLink $From) {
-            $target = Get-LinkValue $item
-            if ($item.LinkType -eq 'Junction') {
-                $null = New-Item -ItemType Junction -Path $To -Target $target
-            } elseif ($item.LinkType -eq 'SymbolicLink') {
-                $null = New-Item -ItemType SymbolicLink -Path $To -Target $target
-            } else { throw "不支持的链接：$From" }
+            [DshKitWinFast]::CopyRootLinkNoLinks($fAnc, $tAnc, $From, $To, [Action[string,string]]$copyLink)
         } elseif ($item.PSIsContainer) {
-            $null = [IO.Directory]::CreateDirectory($To)
-            foreach ($child in Get-ChildItem -LiteralPath $From -Force) {
-                Copy-Tree $child.FullName (Join-Path $To $child.Name)
-            }
-        } else { [IO.File]::Copy($From,$To,$true) }
-        if ($Move) { Remove-Tree $From }
+            [DshKitWinFast]::CopyDirectoryNoLinks($fAnc, $tAnc, $From, $To, [Action[string,string]]$copyLink)
+        } else {
+            [DshKitWinFast]::CopyFileNoLinks($fAnc, $tAnc, $From, $To)
+        }
+        if ($Move) { Remove-Tree $From -Anchor $fAnc }
     } else {
         $parent = Split-Path $To -Parent; if ($parent -and -not (Test-Path -LiteralPath $parent)) { $null = New-Item -ItemType Directory -Path $parent -Force }
         if (Test-Path -LiteralPath $To) { & /bin/cp -a "$From/." "$To/"; if ($LASTEXITCODE -ne 0) { throw "复制失败：$From" }; if ($Move) { Remove-Tree $From } }
@@ -373,17 +1608,12 @@ function Copy-Tree([string]$From,[string]$To,[switch]$Move) {
         else { & /bin/cp -a -- $From $To; if ($LASTEXITCODE -ne 0) { throw "复制失败：$From" } }
     }
 }
-function Remove-Tree([string]$Path) {
+function Remove-Tree([string]$Path,[string]$Anchor) {
     if (-not (Test-Path -LiteralPath $Path) -and -not (Test-IsLink $Path)) { return }
     if ($script:KitIsWindows) {
-        $item = Get-Item -LiteralPath $Path -Force
-        if (!$item.PSIsContainer) { Remove-Item -LiteralPath $Path -Force }
-        else {
-            if (!(Test-IsLink $Path)) {
-                foreach ($child in Get-ChildItem -LiteralPath $Path -Force) { Remove-Tree $child.FullName }
-            }
-            [IO.Directory]::Delete($Path,$false)
-        }
+        Initialize-KitWinFast
+        $anc = if ($Anchor) { $Anchor } else { Get-KitAnchorForPath $Path }
+        [DshKitWinFast]::RemoveTreeNoFollow($anc, $Path)
     }
     else { & /bin/rm -rf -- $Path; if ($LASTEXITCODE -ne 0) { throw "无法删除：$Path" } }
 }
@@ -419,17 +1649,48 @@ function Get-KitTreeManifest([string]$Path) {
     if (-not $leafItem.PSIsContainer) { $h=(Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant(); $m=$null; if($script:KitIsMacOS){$m=Get-EntryMode $leafItem}; return @([ordered]@{path='';type='file';linkTarget=$null;sha256=$h;mode=$m}) }
     $result = New-Object Collections.Generic.List[object]
     $base = (Resolve-Path -LiteralPath $Path).ProviderPath.TrimEnd('\','/')
-    foreach ($item in @(Get-ChildrenNoFollow $base)) {
-        $rel = if ($item.FullName.StartsWith($base + [IO.Path]::DirectorySeparatorChar)) { $item.FullName.Substring($base.Length+1).Replace('\','/') } else { $item.Name }; $type='file'; $hash=$null; $target=$null; $mode=$null
-        if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { $type=if($item.LinkType -eq 'Junction'){'junction'}else{'symlink'}; $target=Get-LinkValue $item }
-        elseif ($item.PSIsContainer) { $type='dir' }
-        else { $hash=(Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
-        if ($script:KitIsMacOS) { $mode=Get-EntryMode $item }
-        $result.Add([ordered]@{path=$rel;type=$type;linkTarget=$target;sha256=$hash;mode=$mode})
+    if ($script:KitIsWindows) {
+        Initialize-KitWinFast
+        foreach ($entry in [DshKitWinFast]::ScanAndHash($base)) {
+            $type = $entry.Type; $hash = $entry.Sha256; $target = $null
+            if ($entry.IsLink) {
+                $item = Get-Item -LiteralPath $entry.FullPath -Force
+                $type = if ($item.LinkType -eq 'Junction') { 'junction' } else { 'symlink' }
+                $target = Get-LinkValue $item
+            }
+            $result.Add([ordered]@{path=$entry.RelPath;type=$type;linkTarget=$target;sha256=$hash;mode=$null})
+        }
+    } else {
+        foreach ($item in @(Get-ChildrenNoFollow $base)) {
+            $rel = if ($item.FullName.StartsWith($base + [IO.Path]::DirectorySeparatorChar)) { $item.FullName.Substring($base.Length+1).Replace('\','/') } else { $item.Name }; $type='file'; $hash=$null; $target=$null; $mode=$null
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { $type=if($item.LinkType -eq 'Junction'){'junction'}else{'symlink'}; $target=Get-LinkValue $item }
+            elseif ($item.PSIsContainer) { $type='dir' }
+            else { $hash=(Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+            if ($script:KitIsMacOS) { $mode=Get-EntryMode $item }
+            $result.Add([ordered]@{path=$rel;type=$type;linkTarget=$target;sha256=$hash;mode=$mode})
+        }
     }
     return @($result | Sort-Object { $_.path })
 }
-function Get-TreeDigest($Entries) { $j = ($Entries | ForEach-Object { $_ | ConvertTo-Json -Compress }) -join "`n"; $sha=[Security.Cryptography.SHA256]::Create(); $h=$sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($j)); ([BitConverter]::ToString($h)).Replace('-','').ToLowerInvariant() }
+function Get-TreeDigest($Entries) {
+    $items = @($Entries)
+    $j = $null
+    if ($items.Count -eq 0) {
+        $j = ''
+    } elseif ($script:KitIsWindows) {
+        Initialize-KitWinFast
+        $arrJson = ConvertTo-Json -InputObject $items -Compress -Depth 10
+        $j = [DshKitWinFast]::JsonArrayToNdjson($arrJson)
+    }
+    if ($null -eq $j) {
+        $j = ($items | ForEach-Object { $_ | ConvertTo-Json -Compress }) -join "`n"
+    }
+    $sha=[Security.Cryptography.SHA256]::Create()
+    try {
+        $h=$sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($j))
+        ([BitConverter]::ToString($h)).Replace('-','').ToLowerInvariant()
+    } finally { $sha.Dispose() }
+}
 $script:KitTargets = @('profiles/desktop','AGENTS.md','skills/anima-prompt','skills/qwen-prompt','skills/story','companions/whale-desktop')
 
 # The rollback aside is deeper than files/, .kit-restore-*, and the live tree.
@@ -449,9 +1710,14 @@ function Assert-WindowsTreeBudget([string]$DshHome,[string]$Source) {
         Assert-WindowsPathBudget $prefix $rel $true
         $path = Join-Path $Source $rel
         if (!(Test-Path -LiteralPath $path -PathType Container) -or (Test-IsLink $path)) { continue }
-        foreach ($item in (Get-ChildrenNoFollow $path)) {
-            $relative = $rel + '/' + $item.FullName.Substring($path.Length + 1)
-            Assert-WindowsPathBudget $prefix $relative $item.PSIsContainer
+        if ($script:KitIsWindows) {
+            Initialize-KitWinFast
+            [DshKitWinFast]::CheckTreePathBudget($prefix, $rel, $path)
+        } else {
+            foreach ($item in (Get-ChildrenNoFollow $path)) {
+                $relative = $rel + '/' + $item.FullName.Substring($path.Length + 1)
+                Assert-WindowsPathBudget $prefix $relative $item.PSIsContainer
+            }
         }
     }
 }
@@ -492,7 +1758,7 @@ function New-KitSnapshot([string]$DshHome) {
         if ($exists) { $dst=Join-Path $files $rel; $par=Split-Path $dst -Parent; $null=New-Item -ItemType Directory -Path $par -Force; Copy-Tree $src $dst; $state.targets[$rel].rootMode=Get-EntryMode (Get-Item -LiteralPath $src -Force); $entries=@(Get-KitTreeManifest $src); $state.entries[$rel]=$entries; $state.targets[$rel]['digest']=(Get-TreeDigest $entries) }
     }
     $marker = Join-Path $DshHome '.env-kit.json'
-    if (Test-Path -LiteralPath $marker -PathType Leaf) { $bytes=[IO.File]::ReadAllBytes($marker); [IO.File]::WriteAllBytes((Join-Path $dir 'marker.bin'),$bytes); $old=$null; try{$old=([Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json)}catch{}; $state.markerKind=$(if($old -and $old.version -like '2.*' -and (Test-Member $old 'components')){'v2'}else{'official-v1'}); $state.markerSha256=(Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash.ToLowerInvariant() }
+    if (Test-Path -LiteralPath $marker -PathType Leaf) { $bytes=[IO.File]::ReadAllBytes($marker); [IO.File]::WriteAllBytes((Join-Path $dir 'marker.bin'),$bytes); $old=$null; try{$old=([Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json)}catch{}; $state.markerKind=$(if($old -and (Test-Member $old 'version') -and $old.version -like '2.*' -and (Test-Member $old 'components')){'v2'}else{'official-v1'}); $state.markerSha256=(Get-FileHash -LiteralPath $marker -Algorithm SHA256).Hash.ToLowerInvariant() }
     $json=$state|ConvertTo-Json -Depth 20; [IO.File]::WriteAllText((Join-Path $dir 'snapshot.json'),$json,(New-Object Text.UTF8Encoding($false))); $null=Test-KitSnapshot $dir; return $dir
 }
 function Test-KitSnapshot([string]$Path) {
@@ -581,7 +1847,7 @@ function Assert-CompanionState($DshHome,$Manifest,$Marker) {
     if (!(Test-Member $Marker 'desktopPet') -or $Marker.desktopPet -isnot [bool] -or $Marker.desktopPet -ne $active) {
         throw 'desktopPet 与 pet 组件记录不一致。'
     }
-    $state=if (Test-Member $Marker 'companionState') { $Marker.companionState }
+    $state=if (Test-Member $Marker 'companionState') { $Marker.companionState } else { $null }
     if ($null -eq $state) {
         if ($active) { throw '缺少 companionState，无法确认桌宠归属。' }
         return
@@ -613,10 +1879,19 @@ function Test-ElectronRuntime($DshHome,$Platform) {
     return ($LASTEXITCODE -eq 0)
 }
 
+function Read-JsonNoFollow([string]$AnchorDir,[string]$Path) {
+    Initialize-KitWinFast
+    $bytes = [DshKitWinFast]::ReadFileBytesNoFollow($AnchorDir, $Path)
+    $text = [Text.Encoding]::UTF8.GetString($bytes)
+    if ($text.Length -gt 0 -and $text[0] -eq [char]0xFEFF) { $text = $text.Substring(1) }
+    return ($text | ConvertFrom-Json)
+}
+
 function Test-KitInstalled([string]$DshHome,$Manifest,[string[]]$Components) {
     $profileDir=Get-ProfileRel $DshHome; $packagePath=Join-Path $profileDir 'package.json'
     if (-not (Test-Path -LiteralPath $packagePath -PathType Leaf)) { throw "缺少 profile：$packagePath" }
-    $package=Read-Json $packagePath; $pf=Read-JsonMap (Join-Path $KitRoot 'payload-files.json')
+    $package = if ($script:KitIsWindows) { Read-JsonNoFollow $DshHome $packagePath } else { Read-Json $packagePath }
+    $pf=Read-JsonMap (Join-Path $KitRoot 'payload-files.json')
     $marker=Read-Json (Join-Path $DshHome '.env-kit.json')
     Assert-CompanionState $DshHome $Manifest $marker
     $linkedWarm=$false
@@ -625,19 +1900,78 @@ function Test-KitInstalled([string]$DshHome,$Manifest,[string[]]$Components) {
         if ($linkedWarm -ne $marker.linkedWarmCollab) { throw '暖流来源已更改，请检查本地链接。' }
     }
     $plugins=@(Get-ComponentPlugins $Manifest $Components $linkedWarm)
+    $nmDir = Join-Path $profileDir 'node_modules'
+    if (Test-IsLink $nmDir) { throw "插件目录不能为链接：$nmDir" }
+    $pinsDir = Join-Path $profileDir 'pinned-packages'
+    if (Test-IsLink $pinsDir) { throw "插件归档目录不能为链接：$pinsDir" }
     foreach ($p in $plugins) {
         $n=$p.name
         if (-not (Test-Member $package.dependencies $n) -or $package.dependencies.$n -ne $p.source) { throw "插件声明不一致：$n" }
-        $installedPath=Join-Path (Join-Path (Join-Path $profileDir 'node_modules') $n) 'package.json'
-        if (-not (Test-Path -LiteralPath $installedPath -PathType Leaf) -or (Read-Json $installedPath).version -ne $p.version) { throw "插件未正确安装：$n" }
-        Assert-Hash (Join-Rel $profileDir ($p.source -replace '^file:\./','')) $p.sha256
-        $prefix='profiles/desktop/node_modules/'+$n+'/'
-        foreach ($key in $pf.Keys) {
-            if (-not $key.StartsWith($prefix)) { continue }
-            $rel=$key.Substring($prefix.Length)
-            if ($rel.StartsWith('node_modules/') -or $rel.Contains('/node_modules/')) { continue }
-            $live=Join-Path (Join-Path (Join-Path $profileDir 'node_modules') $n) $rel
-            if (-not (Test-Path -LiteralPath $live -PathType Leaf) -or (Get-FileHash -LiteralPath $live -Algorithm SHA256).Hash.ToLowerInvariant() -ne $pf[$key]) { throw "插件文件损坏：$n/$rel" }
+        if ($n.StartsWith('@', [StringComparison]::Ordinal)) {
+            $scopeDir = Join-Path $nmDir ($n.Split('/')[0])
+            if (Test-IsLink $scopeDir) { throw "插件作用域目录不能为链接：$scopeDir" }
+        }
+        $pkgDir = Join-Path $nmDir $n
+        if (Test-IsLink $pkgDir) { throw "插件目录不能为链接：$n" }
+        $installedPath = Join-Path $pkgDir 'package.json'
+        if (Test-IsLink $installedPath) { throw "插件清单不能为链接：$n/package.json" }
+        if ($script:KitIsWindows) {
+            Initialize-KitWinFast
+            try {
+                $installedPkg = Read-JsonNoFollow $DshHome $installedPath
+            } catch {
+                if ($_.Exception.Message -match '拒绝') { throw }
+                throw "插件未正确安装：$n"
+            }
+            if ($installedPkg.version -ne $p.version) { throw "插件未正确安装：$n" }
+            $pinPath = Join-Rel $profileDir ($p.source -replace '^file:\./','')
+            if (Test-IsLink $pinPath) { throw "插件归档不能为链接：$($p.source)" }
+            if (-not [DshKitWinFast]::VerifySingleFileHash($DshHome, $pinPath, $p.sha256)) {
+                throw "文件校验不一致：$pinPath"
+            }
+        } else {
+            if (-not (Test-Path -LiteralPath $installedPath -PathType Leaf) -or (Read-Json $installedPath).version -ne $p.version) { throw "插件未正确安装：$n" }
+            $pinPath = Join-Rel $profileDir ($p.source -replace '^file:\./','')
+            if (Test-IsLink $pinPath) { throw "插件归档不能为链接：$($p.source)" }
+            Assert-Hash $pinPath $p.sha256
+        }
+    }
+    $pluginSet = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+    foreach ($p in $plugins) { $null = $pluginSet.Add($p.name) }
+    $checkPaths = New-Object 'Collections.Generic.List[string]'
+    $checkHashes = New-Object 'Collections.Generic.List[string]'
+    $checkLabels = New-Object 'Collections.Generic.List[string]'
+    $rootPrefix = 'profiles/desktop/node_modules/'
+    foreach ($key in $pf.Keys) {
+        if (-not $key.StartsWith($rootPrefix, [StringComparison]::Ordinal)) { continue }
+        $rest = $key.Substring($rootPrefix.Length)
+        $slash = $rest.IndexOf('/')
+        if ($slash -lt 0) { continue }
+        $pkg = $rest.Substring(0, $slash)
+        if ($pkg.StartsWith('@', [StringComparison]::Ordinal)) {
+            $slash2 = $rest.IndexOf('/', $slash + 1)
+            if ($slash2 -lt 0) { continue }
+            $pkg = $rest.Substring(0, $slash2)
+            $rel = $rest.Substring($slash2 + 1)
+        } else {
+            $rel = $rest.Substring($slash + 1)
+        }
+        if (-not $pluginSet.Contains($pkg)) { continue }
+        if ($rel.StartsWith('node_modules/', [StringComparison]::Ordinal) -or $rel.Contains('/node_modules/')) { continue }
+        $checkPaths.Add((Join-Path (Join-Path $nmDir $pkg) $rel))
+        $checkHashes.Add([string]$pf[$key])
+        $checkLabels.Add("$pkg/$rel")
+    }
+    if ($checkPaths.Count) {
+        if ($script:KitIsWindows) {
+            Initialize-KitWinFast
+            $failed = [DshKitWinFast]::VerifyFileHashes($DshHome, $nmDir, $checkPaths.ToArray(), $checkHashes.ToArray(), $checkLabels.ToArray())
+            if ($null -ne $failed) { throw "插件文件损坏：$failed" }
+        } else {
+            for ($i = 0; $i -lt $checkPaths.Count; $i++) {
+                $live = $checkPaths[$i]
+                if (-not (Test-Path -LiteralPath $live -PathType Leaf) -or (Get-FileHash -LiteralPath $live -Algorithm SHA256).Hash.ToLowerInvariant() -ne $checkHashes[$i]) { throw "插件文件损坏：$($checkLabels[$i])" }
+            }
         }
     }
     $bundles=@($package.dsh.profile.bundles)

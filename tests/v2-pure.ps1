@@ -1,4 +1,4 @@
-param([string]$Pwsh)
+﻿param([string]$Pwsh)
 if (-not $Pwsh) { $exe = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'powershell.exe' } elseif ($env:OS -eq 'Windows_NT') { 'pwsh.exe' } else { 'pwsh' }; $Pwsh = Join-Path $PSHOME $exe }
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot/../scripts/Common.ps1"
@@ -155,7 +155,9 @@ if ($script:KitIsWindows -or ($script:KitIsMacOS -and $IsMacOS -and [Runtime.Int
     Write-Json $marker @{version=$manifest.version;layout='official-home';originBackup=$origin;originPolicy='first-v2-install'}
     Set-Content (Join-Path $desktop 'new.txt') 'unsaved'
     $bytes=[IO.File]::ReadAllText($marker)
-    $report=& $Pwsh -NoProfile -File (Join-Path $KitRoot 'scripts/Rollback-DSHKit.ps1') -DshHome $fakeHome -Force -TestFailpoint RollbackAfterTreeBeforeMarker
+    $rollbackArgs = @('-NoProfile')
+    if ($script:KitIsWindows) { $rollbackArgs += @('-ExecutionPolicy', 'Bypass') }
+    $report=& $Pwsh @rollbackArgs -File (Join-Path $KitRoot 'scripts/Rollback-DSHKit.ps1') -DshHome $fakeHome -Force -TestFailpoint RollbackAfterTreeBeforeMarker
     Assert-That ($LASTEXITCODE -eq 1 -and ($report -join ' ') -match 'RollbackAfterTreeBeforeMarker') 'rollback reached failure after swap'
     Assert-That ((Get-Content (Join-Path $desktop 'new.txt')) -eq 'unsaved') 'rollback undo restores data'
     Assert-That ([IO.File]::ReadAllText($marker) -ceq $bytes) 'rollback undo restores marker'
@@ -226,6 +228,151 @@ Assert-That (@(Get-LegacyPinActions $desktopPins $catalog $wprov).Count -eq 1) '
 $wprov['dsh-whale-desktop-integration'].originalSpec='file:./pinned-packages/custom.tgz'
 Assert-That (@(Get-LegacyPinActions $desktopPins $catalog $wprov).Count -eq 0) 'changed legacy originalSpec is not removed'
 Write-Output 'PASS: pin ownership, shared references, links and original archives.'
+# Regression: PS 5.1 AutomationNull must serialize companionState as null, not {}.
+$nullComp = if (Test-Member ([pscustomobject]@{version='2.0.4'}) 'companionState') { 'unexpected' } else { $null }
+$markerNullPath = Join-Path $work 'marker-null.json'
+$markerNull = [ordered]@{components=@('core');desktopPet=$false;companionState=$nullComp}
+Write-Json $markerNullPath $markerNull
+$markerNullRaw = [IO.File]::ReadAllText($markerNullPath)
+Assert-That ($markerNullRaw -match '"companionState"\s*:\s*null') 'companionState serializes as JSON null'
+$markerNullRead = Read-Json $markerNullPath
+Assert-CompanionState $fakeHome $manifest $markerNullRead
+$markerEmptyPath = Join-Path $work 'marker-empty.json'
+[IO.File]::WriteAllText($markerEmptyPath, '{"components":["core"],"desktopPet":false,"companionState":{}}', (New-Object Text.UTF8Encoding($false)))
+$markerEmptyRead = Read-Json $markerEmptyPath
+Assert-Rejected { Assert-CompanionState $fakeHome $manifest $markerEmptyRead } 'companionState 缺少字段：installed'
+# Regression: Get-TreeDigest fast-path must match canonical per-entry ConvertTo-Json NDJSON.
+function Get-ReferenceTreeDigest($Entries) {
+    $j = ($Entries | ForEach-Object { $_ | ConvertTo-Json -Compress }) -join "`n"
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $h = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($j))
+        ([BitConverter]::ToString($h)).Replace('-','').ToLowerInvariant()
+    } finally { $sha.Dispose() }
+}
+Assert-That ((Get-TreeDigest @()) -ceq (Get-ReferenceTreeDigest @())) 'empty tree digest parity'
+$digestEntries = @(
+    [ordered]@{path='a/b\c.txt';type='file';linkTarget=$null;sha256='0123456789abcdef';mode=$null},
+    [ordered]@{path="dir/it's `"quoted`" & <tag>";type='file';linkTarget='C:\foo\bar,baz';sha256='fedcba9876543210';mode='755'},
+    [ordered]@{path='中文/文件.txt';type='file';linkTarget=$null;sha256='aaaaaaaaaaaaaaaa';mode=$null}
+)
+Assert-That ((Get-TreeDigest @($digestEntries[0])) -ceq (Get-ReferenceTreeDigest @($digestEntries[0]))) 'single-entry tree digest parity'
+Assert-That ((Get-TreeDigest $digestEntries) -ceq (Get-ReferenceTreeDigest $digestEntries)) 'multi-entry special-char tree digest parity'
+$digestRoundtripPath = Join-Path $work 'digest-entries.json'
+Write-Json $digestRoundtripPath @{entries=$digestEntries}
+$digestRoundtrip = @((Read-Json $digestRoundtripPath).entries)
+Assert-That ($digestRoundtrip.Count -eq 3) 'PSCustomObject roundtrip has 3 entries'
+Assert-That ((Get-TreeDigest $digestRoundtrip) -ceq (Get-ReferenceTreeDigest $digestRoundtrip)) 'PSCustomObject roundtrip tree digest parity'
+if ($script:KitIsWindows) {
+    # Regression: Copy-Tree must refuse overwriting nested junctions, and Remove-Tree must spare targets.
+    $linkSrc = Join-Path $work 'copy-link-src'
+    $linkDst = Join-Path $work 'copy-link-dst'
+    $linkTarget = Join-Path $work 'copy-link-target'
+    $null = New-Item -ItemType Directory -Path (Join-Path $linkSrc 'sub') -Force
+    $null = New-Item -ItemType Directory -Path $linkDst -Force
+    $null = New-Item -ItemType Directory -Path $linkTarget -Force
+    Set-Content -LiteralPath (Join-Path $linkSrc 'sub\a.txt') -Value 'payload' -Encoding UTF8
+    Set-Content -LiteralPath (Join-Path $linkTarget 'keep.txt') -Value 'keep-me' -Encoding UTF8
+    $null = New-Item -ItemType Junction -Path (Join-Path $linkDst 'sub') -Target $linkTarget
+    Assert-Rejected { Copy-Tree $linkSrc $linkDst } '拒绝写入链接'
+    Assert-That ((Get-Content -LiteralPath (Join-Path $linkTarget 'keep.txt')) -eq 'keep-me') 'link refusal preserves junction target'
+    # Copy-Tree should preserve a nested junction in source and Remove-Tree must not touch its target.
+    $srcWithLink = Join-Path $work 'src-with-link'
+    $dstWithLink = Join-Path $work 'dst-with-link'
+    $null = New-Item -ItemType Directory -Path $srcWithLink -Force
+    Set-Content -LiteralPath (Join-Path $srcWithLink 'file.txt') -Value 'hello' -Encoding UTF8
+    $null = New-Item -ItemType Junction -Path (Join-Path $srcWithLink 'junc') -Target $linkTarget
+    Copy-Tree $srcWithLink $dstWithLink
+    Assert-That (Test-IsLink (Join-Path $dstWithLink 'junc')) 'Copy-Tree preserves nested junction'
+    Assert-That ((Get-Content -LiteralPath (Join-Path $dstWithLink 'file.txt')) -eq 'hello') 'Copy-Tree copies sibling files'
+    Remove-Tree $dstWithLink
+    Assert-That (!(Test-Path -LiteralPath $dstWithLink)) 'Remove-Tree removes copied directory'
+    Assert-That ((Get-Content -LiteralPath (Join-Path $linkTarget 'keep.txt')) -eq 'keep-me') 'Remove-Tree spares nested junction target'
+    # Regression: VerifyFileHashes must reject junction ancestors even when bytes match, and Copy/Remove must handle ReadOnly files.
+    $verifyRoot = Join-Path $work 'verify-root'
+    $verifyExternal = Join-Path $work 'verify-ext'
+    $null = New-Item -ItemType Directory -Path (Join-Path $verifyRoot 'pkg\lib') -Force
+    $null = New-Item -ItemType Directory -Path $verifyExternal -Force
+    $goodFile = Join-Path $verifyRoot 'pkg\lib\ok.txt'
+    $extFile = Join-Path $verifyExternal 'ok.txt'
+    Set-Content -LiteralPath $goodFile -Value 'same-bytes' -Encoding UTF8
+    Set-Content -LiteralPath $extFile -Value 'same-bytes' -Encoding UTF8
+    $goodHash = (Get-FileHash -LiteralPath $goodFile -Algorithm SHA256).Hash.ToLowerInvariant()
+    Assert-That ($null -eq [DshKitWinFast]::VerifyFileHashes($verifyRoot, $verifyRoot, [string[]]@($goodFile), [string[]]@($goodHash), [string[]]@('pkg/lib/ok.txt'))) 'VerifyFileHashes accepts real matching file'
+    $null = New-Item -ItemType Junction -Path (Join-Path $verifyRoot 'pkg\junc') -Target $verifyExternal
+    Assert-That ([DshKitWinFast]::VerifyFileHashes($verifyRoot, $verifyRoot, [string[]]@((Join-Path $verifyRoot 'pkg\junc\ok.txt')), [string[]]@($goodHash), [string[]]@('pkg/junc/ok.txt')) -eq 'pkg/junc/ok.txt') 'VerifyFileHashes rejects junction ancestor with matching bytes'
+    # ReadOnly file overwrite via Copy-Tree and deletion via Remove-Tree.
+    $roSrc = Join-Path $work 'ro-src'
+    $roDst = Join-Path $work 'ro-dst'
+    $null = New-Item -ItemType Directory -Path $roSrc -Force
+    $null = New-Item -ItemType Directory -Path $roDst -Force
+    Set-Content -LiteralPath (Join-Path $roSrc 'a.txt') -Value 'new-content' -Encoding UTF8
+    $roFile = Join-Path $roDst 'a.txt'
+    Set-Content -LiteralPath $roFile -Value 'old-content' -Encoding UTF8
+    [IO.File]::SetAttributes($roFile, [IO.FileAttributes]::ReadOnly)
+    Copy-Tree $roSrc $roDst
+    Assert-That ((Get-Content -LiteralPath $roFile) -eq 'new-content') 'Copy-Tree overwrites ReadOnly regular file safely'
+    [IO.File]::SetAttributes($roFile, [IO.FileAttributes]::ReadOnly)
+    Remove-Tree $roDst
+    Assert-That (!(Test-Path -LiteralPath $roDst)) 'Remove-Tree deletes directory containing ReadOnly file'
+    Remove-Tree $verifyRoot
+    Assert-That ((Get-Content -LiteralPath $extFile) -eq 'same-bytes') 'Remove-Tree on verifyRoot spares external target'
+    # Regression: hard-linked destination file must be rejected without touching the external alias.
+    $hlSrc = Join-Path $work 'hl-src'
+    $hlDst = Join-Path $work 'hl-dst'
+    $hlExt = Join-Path $work 'hl-ext.txt'
+    $null = New-Item -ItemType Directory -Path $hlSrc -Force
+    $null = New-Item -ItemType Directory -Path $hlDst -Force
+    Set-Content -LiteralPath (Join-Path $hlSrc 'target.txt') -Value 'overwrite-attempt' -Encoding UTF8
+    Set-Content -LiteralPath $hlExt -Value 'external-sentinel' -Encoding UTF8
+    $null = New-Item -ItemType HardLink -Path (Join-Path $hlDst 'target.txt') -Target $hlExt
+    Assert-Rejected { Copy-Tree $hlSrc $hlDst } '拒绝写入硬链接'
+    Assert-That ((Get-Content -LiteralPath $hlExt) -eq 'external-sentinel') 'hard-link refusal preserves external alias'
+    # Regression: Remove-Tree and Copy-Tree must reject unpinned junction ancestors relative to Anchor.
+    $ancRoot = Join-Path $work 'anc-root'
+    $ancExt = Join-Path $work 'anc-ext'
+    $null = New-Item -ItemType Directory -Path $ancRoot -Force
+    $null = New-Item -ItemType Directory -Path (Join-Path $ancExt 'pkg') -Force
+    Set-Content -LiteralPath (Join-Path $ancExt 'pkg\keep.txt') -Value 'outside-anchor' -Encoding UTF8
+    $null = New-Item -ItemType Junction -Path (Join-Path $ancRoot '@scope') -Target $ancExt
+    Assert-Rejected { Remove-Tree (Join-Path $ancRoot '@scope\pkg') -Anchor $ancRoot } '拒绝通过链接访问'
+    Assert-That ((Get-Content -LiteralPath (Join-Path $ancExt 'pkg\keep.txt')) -eq 'outside-anchor') 'anchor check preserves external tree on Remove-Tree'
+    Assert-Rejected { Copy-Tree $hlSrc (Join-Path $ancRoot '@scope\pkg') -ToAnchor $ancRoot } '拒绝通过链接访问'
+    Assert-That ((Get-Content -LiteralPath (Join-Path $ancExt 'pkg\keep.txt')) -eq 'outside-anchor') 'anchor check preserves external tree on Copy-Tree'
+    # Regression: VerifySingleFileHash & ReadFileBytesNoFollow reject junction ancestors.
+    $extHash = (Get-FileHash -LiteralPath (Join-Path $ancExt 'pkg\keep.txt') -Algorithm SHA256).Hash.ToLowerInvariant()
+    Assert-That (-not [DshKitWinFast]::VerifySingleFileHash($ancRoot, (Join-Path $ancRoot '@scope\pkg\keep.txt'), $extHash)) 'VerifySingleFileHash rejects junction ancestor'
+    Assert-Rejected { [DshKitWinFast]::ReadFileBytesNoFollow($ancRoot, (Join-Path $ancRoot '@scope\pkg\keep.txt')) } '拒绝通过链接访问'
+    Remove-Tree $ancRoot
+    Assert-That ((Get-Content -LiteralPath (Join-Path $ancExt 'pkg\keep.txt')) -eq 'outside-anchor') 'Remove-Tree on ancRoot spares external target'
+    # Regression: standalone Copy-Tree file-to-file refuses hard-linked destination and spares alias.
+    Assert-Rejected { Copy-Tree (Join-Path $hlSrc 'target.txt') (Join-Path $hlDst 'target.txt') } '拒绝写入硬链接'
+    Assert-That ((Get-Content -LiteralPath $hlExt) -eq 'external-sentinel') 'standalone file Copy-Tree preserves hard-link alias'
+    # Regression: Copy-Tree -Move and missing destination parent beneath a junction ancestor reject before mutating.
+    $mvRoot = Join-Path $work 'mv-root'
+    $mvExt = Join-Path $work 'mv-ext'
+    $mvSrc = Join-Path $work 'mv-src'
+    $null = New-Item -ItemType Directory -Path $mvRoot -Force
+    $null = New-Item -ItemType Directory -Path $mvExt -Force
+    $null = New-Item -ItemType Directory -Path $mvSrc -Force
+    Set-Content -LiteralPath (Join-Path $mvSrc 'item.txt') -Value 'move-attempt' -Encoding UTF8
+    $null = New-Item -ItemType Junction -Path (Join-Path $mvRoot 'profiles') -Target $mvExt
+    Assert-Rejected { Copy-Tree $mvSrc (Join-Path $mvRoot 'profiles\missing\sub') -ToAnchor $mvRoot } '拒绝通过链接访问'
+    Assert-That (!(Test-Path -LiteralPath (Join-Path $mvExt 'missing'))) 'no external dir created beneath junction'
+    Assert-Rejected { Copy-Tree $mvSrc (Join-Path $mvRoot 'profiles\moved-dir') -Move -ToAnchor $mvRoot } '拒绝通过链接访问'
+    Assert-That ((Test-Path -LiteralPath (Join-Path $mvSrc 'item.txt')) -and !(Test-Path -LiteralPath (Join-Path $mvExt 'moved-dir'))) 'Move rejected without relocating source or touching external target'
+    # Regression: VerifyFileHashes and Read-JsonNoFollow enforce anchor above node_modules/profile.
+    $null = New-Item -ItemType Directory -Path (Join-Path $mvExt 'desktop\node_modules\pkg') -Force
+    $bomFile = Join-Path $mvExt 'desktop\node_modules\pkg\package.json'
+    [IO.File]::WriteAllBytes($bomFile, [byte[]](0xEF,0xBB,0xBF) + [Text.Encoding]::UTF8.GetBytes('{"version":"1.0.0"}'))
+    $bomHash = (Get-FileHash -LiteralPath $bomFile -Algorithm SHA256).Hash.ToLowerInvariant()
+    Assert-That ((Read-JsonNoFollow $mvExt $bomFile).version -eq '1.0.0') 'Read-JsonNoFollow strips UTF-8 BOM'
+    Assert-Rejected { Read-JsonNoFollow $mvRoot (Join-Path $mvRoot 'profiles\desktop\node_modules\pkg\package.json') } '拒绝通过链接访问'
+    Assert-That ([DshKitWinFast]::VerifyFileHashes($mvRoot, (Join-Path $mvRoot 'profiles\desktop\node_modules'), [string[]]@((Join-Path $mvRoot 'profiles\desktop\node_modules\pkg\package.json')), [string[]]@($bomHash), [string[]]@('pkg/package.json')) -eq 'pkg/package.json') 'VerifyFileHashes rejects junction above node_modules'
+    Remove-Tree $mvRoot
+    Assert-That ((Test-Path -LiteralPath $bomFile)) 'Remove-Tree on mvRoot spares external profile'
+    Write-Output 'PASS: PS 5.1 null serialization, digest parity, and Windows link-safety checks.'
+}
 Remove-Tree $work
 Write-Output 'PASS: v2 selection, module keys, snapshot roundtrip/tamper checks.'
 # Do not propagate the expected rollback subprocess failure to CI.
