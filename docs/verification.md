@@ -1,5 +1,18 @@
 # 验证记录
 
+## 2026-12-20 Windows 复验（未完成，不构成验收通过）
+
+环境：Windows x64、官方 DSH 0.3.0-rc.4（套件测试基准为 0.3.0-rc.2，按预期给出 warning）、Electron `electron-v45.1.0-win32-x64.zip`（SHA-256 `55eaba17…2ccbe2`）。测试只使用隔离 `DSH_HOME`，未触碰真实 profile。Windows 下默认临时目录路径过长，首次尝试触发 `MAX_PATH: 262 > 259`；改用短测试根目录 `C:\kt` 后继续。
+
+| 项目 | 结果 |
+|---|---|
+| `tests/audit.py` / `tools/run-plugin-tests.py` / `tests/v2-pure.ps1` | PASS：audit 核对 10,518 文件、17 插件、6 组件、32 选区 lock、89 顶层第三方包、0 敏感/个人路径发现；插件回归 34/34；v2-pure PASS。 |
+| Windows PowerShell 5.1.26100.10248 + `tests/official-home-install.ps1 -ElectronArchive <win32-x64>` | **FAIL**：首次安装的最终校验报 `companionState 缺少字段：installed`。定位为 PowerShell 5.1 把无输出 `if` 产生的空值（AutomationNull）在嵌套 `[ordered]` 中序列化成 `{}` 而不是 `null`，导致 `Assert-CompanionState` 读到空的 companionState；未执行到后续安装/升级步骤。该问题与本次 AGENTS/allowlist 改动无关，是既有脚本的 PowerShell 5.1 兼容问题。 |
+| PowerShell 7.7.1（通过 winget 临时安装）+ 同一 `official-home-install.ps1` | **未完成**：在短路径根下观察到 core 11、重复安装幂等、+opencode 12、+pet 14（含异常 companion 状态拒绝、卸载/重装）和 +warm-collab 15 等步骤；但整脚本运行 30 多分钟后仍在后续快照/回滚阶段（隔离 home 约 2.1 GB、6.5 万文件），被手动中止，**没有 exit 0 / 最终 PASS**。这些中间步骤不能记作完整生命周期通过。 |
+| `tests/upgrade-v203.ps1`、`tests/upgrade-v14.ps1` | **未执行**。v2.0.3 与 v1.4.0 已分别解压到 `C:\kt\prev203`、`C:\kt\prev140`，可用于下次续跑；本轮没有升级结果。 |
+
+**结论：本次 Windows 完整安装与升级复验未完成，不构成 Windows 实机验收通过。** 在修复 PowerShell 5.1 的序列化问题（或明确收窄 README 的 Windows PowerShell 5.1 支持声明），并在 PowerShell 7 下跑完 `official-home-install.ps1` 与两个升级脚本之前，不应合并发布该分支，也不应将 README 的“Windows PowerShell 5.1/7”支持说明视为已实测通过。2026-12-19 的安装器验证仍只覆盖旧 4049 字节 AGENTS 版本。
+
 ## 2.0.4 四插件适配持久化（2026-12-18）
 
 环境：macOS arm64、PowerShell 7.7.1、Node.js v26.0.0、官方 DSH 0.3.0-rc.4（套件测试基准仍为 0.3.0-rc.2，版本提示按预期出现）。所有安装/迁移测试只使用 macOS `/private/tmp` 下的随机 `DSH_HOME`；未用真实用户 profile 运行安装脚本。
@@ -9,7 +22,7 @@
 | 适配前官方 v2.0.3 固定包基线（同一轮修复材料实测） | 配额余额主钱包 4/6 通过、2 失败（零余额钱包排在首位时误选）；鲸鱼宠物庆祝/记账 2/23 通过、21 失败。证明旧公开文件确有回归。 |
 | `python3 tests/audit.py` | PASS，退出 0：10,518 文件、17 插件、6 组件、32 选区 lock、89 顶层第三方包，0 敏感/个人路径发现。新增精确核对 12 个适配文件 SHA-256、四 pin 的 `previousSha256`/新哈希/patchSource、32 份 lock 的 SHA-512 integrity、关键行为标记，并扫描 `docs/patches`、`tests/plugins`、新测试工具。 |
 | `python3 tools/run-plugin-tests.py` | PASS，退出 0：只从新公开载荷临时隔离解出文件，运行 4 个测试文件共 **34/34**：余额主钱包 6 项、Go usage 契约 3 项（三窗口百分比、拒绝非法值、host/client 接入）、布局/启动静态合同 2 项、鲸鱼宠物 23 项。 |
-| `AGENTS.md` 公开载荷规则（2026-12-20 更新） | PASS（静态审计）：`tests/audit.py` 核对载荷内文件为 3759 字节、SHA-256 `eaf3c7ce…e0e59f0d`，含工程纪律、Archify 及更新后的 EGM 路由（默认 `deepseek-account/deepseek-flash`/`max`；仅显式强评审时 Steps 5、7、9 用 `dsh-opencode-go/kimi-k3.1-pro`/`high`，Steps 6、8 仍用 DeepSeek），0 敏感/个人路径发现；公开默认 `profiles/desktop/cordis.patch.yml` 已启用 `subagent-model-selection-settings` 并放行 DeepSeek 与 Kimi 两条路由，审计对此加了精确断言；`python tests/audit.py` exit 0，`python tools/run-plugin-tests.py` 34/34，`tests/v2-pure.ps1` PASS。组件清单确认只有 `opencode` 组件含 `dsh-opencode-go`，默认 `core` 不含；强评审须选择该组件并配置 OpenCode Go，默认 DeepSeek 路由不依赖它。2026-12-19 的安装器隔离验证（全新 `DSH_HOME` 写入 `AGENTS.md`、预置个人文件不覆盖）只覆盖旧 4049 字节版本；本次 AGENTS 更新与默认 profile 允许列表未重新执行安装器/升级脚本。 |
+| `AGENTS.md` 公开载荷规则（2026-12-20 更新） | PASS（静态审计）：`tests/audit.py` 核对载荷内文件为 3759 字节、SHA-256 `eaf3c7ce…e0e59f0d`，含工程纪律、Archify 及更新后的 EGM 路由（默认 `deepseek-account/deepseek-flash`/`max`；仅显式强评审时 Steps 5、7、9 用 `dsh-opencode-go/kimi-k3.1-pro`/`high`，Steps 6、8 仍用 DeepSeek），0 敏感/个人路径发现；公开默认 `profiles/desktop/cordis.patch.yml` 已启用 `subagent-model-selection-settings` 并放行 DeepSeek 与 Kimi 两条路由，审计对此加了精确断言；`python tests/audit.py` exit 0，`python tools/run-plugin-tests.py` 34/34，`tests/v2-pure.ps1` PASS。组件清单确认只有 `opencode` 组件含 `dsh-opencode-go`，默认 `core` 不含；强评审须选择该组件并配置 OpenCode Go，默认 DeepSeek 路由不依赖它。2026-12-19 的安装器隔离验证（全新 `DSH_HOME` 写入 `AGENTS.md`、预置个人文件不覆盖）只覆盖旧 4049 字节版本；2026-12-20 的 Windows 复验尝试未完成（PS5.1 失败、PS7 中途手动停止、升级脚本未跑），见文首记录。 |
 | pnpm 11.28.5 冻结锁物化（独立 QA 在隔离目录执行，新载荷的 canonical full lock：`core+opencode+pet+win-voice-notify+win-local-llm.yaml`） | PASS：`install --frozen-lockfile --ignore-scripts` 退出 0，按新载荷固定包与锁文件解析 91 个包，用时 1 分 28.3 秒；随后以 `--frozen-lockfile --ignore-scripts --offline` 在另一空目录重复物化退出 0、91/91 复用本机隔离 store、1.1 秒。验证未接触真实 DSH profile。 |
 | `pwsh -NoProfile -File tests/v2-pure.ps1` | PASS，退出 0：组件选择/模块键、快照往返/篡改拒绝、pin 归属/共享引用/链接/原始归档及回滚故障注入。 |
 | `pwsh -NoProfile -File tests/official-home-install.ps1`（无 ElectronArchive） | PASS，退出 0：用官方 DSH 0.3.0-rc.4 + 新载荷在隔离 `DSH_HOME` 完成 core 11 → 重复安装幂等 → +opencode 12 → +warm-collab 13 → Verify → v2.0.0 marker 升级保留组件 → Rollback；本项未安装桌宠/Electron。 |
@@ -17,7 +30,7 @@
 | `pwsh -NoProfile -File tests/upgrade-v203.ps1 -PreviousKit <从 v2.0.3 tag 导出的目录> -ElectronArchive <macOS Electron>` | PASS，退出 0：在隔离 `DSH_HOME` 先实际安装已发布 v2.0.3（core+opencode+pet，14 插件），核对四个旧 pin 为 `previousSha256`；篡改旧归档时被 `Refusing to overwrite an unverified archive` 在快照前拒绝且 marker 字节不变；恢复旧字节后升级到 v2.0.4，四个同名 pin 切换为新哈希、插件版本不变、组件保留、Verify 通过。此项覆盖发布前 fresh-install 测试漏掉的真实同版本升级路径。 |
 | `pwsh -NoProfile -File tests/v2-provenance.ps1` | PASS，退出 0：既有本地链接安装/组件移除/回滚存活；overwritten 原版恢复、semver 冲突拒绝、created 模块闭包保留与 scoped 同 scope 处理。 |
 | `pwsh -NoProfile -File tests/voice-migration.ps1` | PASS，退出 0：退役语音插件迁移不触碰无关 profile 数据。 |
-| Windows x64 离线构建输入 | 官方 `electron-v45.1.0-win32-x64.zip` 下载后 SHA-256 精确等于 `55eaba17…2ccbe2`（158,224,448 字节）；离线包由 `tools/pack-release.py --electron-archive` 内嵌同一归档。Windows 本机完整安装/卸载生命周期仍未在本轮实机执行，需以推送后的 GitHub Actions 静态结果为准。 |
+| Windows x64 离线构建输入 | 官方 `electron-v45.1.0-win32-x64.zip` 下载后 SHA-256 精确等于 `55eaba17…2ccbe2`（158,224,448 字节）；离线包由 `tools/pack-release.py --electron-archive` 内嵌同一归档。Windows 本机完整安装/卸载生命周期在 2026-12-20 复验中未完成（PS5.1 失败、PS7 路径中途手动停止，见文首），因此仍不能视为 Windows 实机验收通过；GitHub Actions 静态结果不等同完整生命周期。 |
 
 补丁归档与固定包来源、旧 pin 哈希及行为说明见 [便携修复](portability.md)。本轮没有重新宣称 Windows 实机验收、第三方作者评审通过或真实付费账号在线探测；第三方 PR 是独立贡献流程，不阻塞本套件发布。
 
