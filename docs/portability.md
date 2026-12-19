@@ -2,6 +2,16 @@
 
 所有改动仅限所需适配，来源版本保存在 manifest 中，最终文件以 payload-files 的 SHA-256 为准。
 
+### 未发布 · dsh-suggest-ghost 多会话与 Cordis 4.2 适配
+
+`dsh-suggest-ghost 0.13.0-beta.0`（MIT）的套件固定包重打为来源 `219ad415…`：保留 DSH 0.3 导入与 `text-shadow:none` 去发光补丁，并在 `lib/client.js` / `lib/index.js` 合入三项通用修复。它们是当前上游 `0.15.0` 仍存在问题的独立提案：dsh-plugin-collection/dsh-suggest-ghost#16（Cordis 4.2 根上下文改用符号键读取）与 #17（多会话保留本会话建议、重挂载后按真实绘制态重绘）。归档：[ghost-multisession-root-context.patch](patches/ghost-multisession-root-context.patch)。
+
+- **多会话**：宿主 `_push` 是全局广播格，A 会话收到自己的建议后可能被 B 的推送覆盖。客户端现在仅保留自己当前查看会话的 payload（含 frame / pending），异会话或无主 null 不覆盖；新回合或切会话清空。没有采用「失配就 pull」方案，避免两个客户端互相回拉形成写入循环。
+- **重挂载**：composer 被替换时 `attach()` 会 `detach()` 清掉 `painted` 与 `display`，但旧 `shown` 缓存仍在。早退现在同时要求 `overlay.isPainted`；相同文本 key 也会重新画出来。
+- **Cordis 4.2**：DSH `0.3.0-rc.4` 内置 Cordis `4.2.1`，根上下文只在 `Context.root`（符号键）上。`lib/index.js` 两处改读 `Symbol.for('cordis.root')` 并保留旧 `.root` 回落，恢复 `_ops` 的 pull/complete 消费与 HMR 事务外补泵。
+
+固定包新 SHA-256 `a78da4ef…7cc0d`、旧哈希 `68a3526f…ca2a0a2` 登记在 manifest 的 `sha256` / `previousSha256`；共享载荷、全部 32 份选区 lock 的 SHA-512 integrity 与 `payload-files.json` 同步更新。`tests/audit.py` 精确核对新 `client.js` / `index.js` 与行为标记，`tests/plugins/ghost-multisession.test.mjs` 验证实际发布的文件。插件版本号和用户配置不变；上游提案是否合并由各自维护者决定，不阻塞套件先携带已验证补丁。
+
 ### 2.0.4 · 公开载荷中的 AGENTS.md
 
 载荷根级 `AGENTS.md` 与已审阅的本机当前版本逐字节一致（4049 字节，SHA-256 `5d33b16a…c95dfb8b`），包含简体中文偏好、工程纪律、Archify explainer 常驻规则及 EGM 本地模型路由。`payload-files.json`、`manifest.payload.sha256` 与 `tests/audit.py` 固化该内容及关键规则标记。它是 Agent 行为规则，不是插件包；安装器只在目标 `$DSH_HOME/AGENTS.md` 不存在时复制，已有个人 AGENTS.md 不会被升级覆盖。
@@ -25,7 +35,7 @@
 - 首次注册本地模型：使用通用 `dsh-local` 标识；点击“添加到模型列表”时允许创建缺失的供应商，模型显示名来自实际文件名。不会写入原作者的供应商标识或固定模型名称，也不在日志中打印鉴权头。
 - 设置导航：电脑操控、本地模型、虚拟宠物使用官方 `settings.section.icon` 注册显示器和芯片。标签只保留文字，不再靠旧界面 CSS 隐藏齿轮。
 - 桌面宠物：组件、配置和位置保存在 DSH 数据目录的 `companions\whale-desktop`。1.1.0 起，没有设置 `DSH_HOME` 时使用官方默认目录 `%USERPROFILE%\.dsh`，因此不需要启动器。
-- Ghost：保留 `text-shadow:none` 的无发光补丁。
+- Ghost：保留 `text-shadow:none` 的无发光补丁，并携带上述多会话与 Cordis 4.2 根上下文修复。
 - 打包：全部 17 个插件保留相对路径 tarball、SHA-256 与 pnpm 锁定文件，固定生产依赖，去掉 npm/pnpm 本机状态、junction、源码映射和测试夹具。所有运行文件都是真实文件；不复制任何应用核心、用户会话、凭据、日志、运行缓存或模型权重。
 - 默认配置：中文、Doublecheck 提醒级别、官方插件索引源、关闭自动对抗审查。模型和本地路径由使用者自行填写。
 - 插件市场与会话搜索：默认启用官方 Custom plugin indexes、官方 Session search，并预置 Awesome DSH Plugin 社区索引源。旧 v0 会话如果带有旧式内联文件块（缺少 `attachment`），会使 Session search 报 `session history storage is unavailable`；先将其移出活动会话目录即可恢复，详见 README 的说明。

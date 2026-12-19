@@ -4,6 +4,8 @@
 
 > 本版本为本机 Mac 参考清单的重构：**私有 `@local/dsh-anchored-standard-preset` 不属于公开 kit**；`dsh-computer-use-win` 因官方 DSH 原生电脑操控而退役，旧版升级会自动清理。
 
+> **未发布载荷更新（Ghost 多会话修复）**：`dsh-suggest-ghost 0.13.0-beta.0` 已重打，修复多会话互相覆盖、输入框重挂载后不重绘，以及 Cordis 4.2 下 `_ops`/HMR 根上下文失效。版本号不变，固定包新哈希与来源见 [更新记录](CHANGELOG.md) 和 [端口与适配说明](docs/portability.md)；上游修复提案为 dsh-plugin-collection/dsh-suggest-ghost#16、#17。
+
 ## 2.0.4 升级说明
 
 - 本版把此前仅存在于本机运行目录的四插件适配持久化到公开固定包：`dsh-ego-browser` 的 macOS Retina 缩放、`dsh-quota-dashboard` 的主钱包选择与官方 Go 用量展示、`dsh-opencode-go` 的三处 DSH 布局兼容、`whale-girl` 的“仅完整回合庆祝并记任务”修复。**四个插件仍使用原上游版本号；套件重打的固定包与旧哈希不同**，逐项来源、补丁与验证见 [更新记录](CHANGELOG.md) 和 [插件适配归档](docs/patches/)。
