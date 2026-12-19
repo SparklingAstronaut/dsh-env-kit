@@ -39,14 +39,16 @@ with zipfile.ZipFile(archive) as z:
     actual={p.filename for p in z.infolist() if not p.is_dir()}
     assert actual==set(expected),'Unexpected or missing payload files'
     assert not any('/._' in '/'+name or name.startswith('._') for name in actual)
-    # 2.0.4 ships the user's reviewed AGENTS.md verbatim. It is agent behavior,
-    # not plugin code; keep an exact-byte pin plus the routing prerequisite so a
-    # rebuild cannot silently regress to the older generic document.
+    # 2.0.4 ships the reviewed AGENTS.md verbatim. It is agent behavior,
+    # not plugin code; keep an exact-byte pin plus the routing contract so a
+    # rebuild cannot silently regress to the older Kimi-default document.
     agents=z.read('AGENTS.md')
-    assert len(agents)==4049 and hashlib.sha256(agents).hexdigest()=='5d33b16a3561ce95f49493fce7961b3eeecdc4575e0605bbea74796cc95dfb8b'
+    assert len(agents)==3759 and hashlib.sha256(agents).hexdigest()=='eaf3c7ce5ac5fa6f5cc6e367da80fb3f08fcc3c48cfd300e077e4b8ce0e59f0d'
     agents_text=agents.decode('utf-8')
-    for marker in ['dsh-engineering-discipline','archify-explainer','egm-local-model-policy','provider: "dsh-opencode-go"','model: "kimi-k3.1-pro"','依赖 `dsh-opencode-go` 插件（套件组件 `opencode`','未安装该插件或路由不可用时必须停下并报告','不静默换用其他 provider/model']:
+    for marker in ['dsh-engineering-discipline','archify-explainer','egm-local-model-policy','Steps 5–9 全部用 DeepSeek 默认档','deepseek-account/deepseek-flash','reasoning_effort: "max"','仅当我在当轮明确说','Steps 5、7、9','dsh-opencode-go/kimi-k3.1-pro','reasoning_effort: "high"','Steps 6、8 仍用 DeepSeek 默认档','不靠继承父模型','`egm-review-loop` 只在交互式 Step 7/9 内运行','不换模型、不静默回退']:
         assert marker in agents_text,('AGENTS contract marker',marker)
+    for forbidden in ['全程 Kimi','Step 5 (Initial Zoom Out)','省略 `provider`、`model`、`reasoning_effort`，继承父模型']:
+        assert forbidden not in agents_text,('AGENTS forbidden regression',forbidden)
     for name in sorted(actual):
         parts=PurePosixPath(name).parts
         assert not (set(parts)&forbidden_dirs) and '..' not in parts
