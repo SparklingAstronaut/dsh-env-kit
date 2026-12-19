@@ -1,5 +1,19 @@
 # 验证记录
 
+## 未发布 · Ghost 多会话修复载荷（2026-12-20）
+
+环境：Windows x64、Python、Node.js 24.22.1、Windows PowerShell。只对隔离解包的载荷运行测试，不读取真实 DSH profile 中的会话或凭据。
+
+| 检查 | 结果 |
+|---|---|
+| `python tests/audit.py` | PASS，退出 0：10,518 文件、17 插件、6 组件、32 选区 lock、89 顶层第三方包、0 敏感/个人路径发现。核对 Ghost 新 `lib/client.js` / `lib/index.js` 精确 SHA-256、三处行为标记、pin 的 `previousSha256` / 新哈希 / `patchSource`，以及载荷内 32 份 lock 的新 SHA-512 integrity。 |
+| `python tools/run-plugin-tests.py` | PASS，退出 0：从共享载荷隔离解出 5 个适配插件，运行 5 个测试文件共 **36/36**；原 34 项继续通过，新增 Ghost 2 项通过（保留态/重绘标记且无自动回拉，两个根上下文符号修复且无诊断日志）。 |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File tests/v2-pure.ps1` | PASS，退出 0：组件选择/模块键、快照往返/篡改拒绝、pin 归属与原始归档保留、回滚故障注入均通过。 |
+| 修复前红证据（插件自身） | 对照位于 Ghost 上游提案：dsh-plugin-collection/dsh-suggest-ghost#16 的 `root-context-smoke` 在 Cordis 4.2.1 未修构建上 2/2 失败、既有 HMR smoke E1–E4 失败；#17 的 `multi-session-ghost-smoke` 在旧行为策略上 4 组失败。修复后分别为 2/2、5/5、6/6 通过。 |
+| 真宿主复现 | DSH 0.3.0-rc.4：Ghost 生成的建议先显示；另一会话完成后全局 `_push.suggestionSessionId` 变为另一会话，原会话浮层被清空。修复后的桌面 profile 中，全局 owner 为其他会话时原会话仍 `data-shown="1"` / `display:block`；宿主日志出现本会话 `ops consumed: pull`，`_ops` 清空且载体不再抖动。 |
+
+本表只宣称已执行的隔离静态/行为测试。未运行完整 Windows 安装、卸载、升级回滚生命周期或真实计费模型验收；套件 payload 版本号仍为 2.0.4，发布号由维护者合入时决定。
+
 ## 2.0.4 四插件适配持久化（2026-12-18）
 
 环境：macOS arm64、PowerShell 7.7.1、Node.js v26.0.0、官方 DSH 0.3.0-rc.4（套件测试基准仍为 0.3.0-rc.2，版本提示按预期出现）。所有安装/迁移测试只使用 macOS `/private/tmp` 下的随机 `DSH_HOME`；未用真实用户 profile 运行安装脚本。

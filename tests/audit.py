@@ -171,9 +171,11 @@ with zipfile.ZipFile(archive) as z:
     assert "process.platform==='darwin'" in integ and 'Electron.app' in integ and 'electron.exe' in integ
     pkg=z.read('profiles/desktop/node_modules/dsh-egm/package.json')
     assert json.loads(pkg)['version']=='0.3.2-dsh030.2'
-    # 2.0.4: four pinned plugins carry the reviewed kit adaptations. Verify both the
+    # 2.0.4: pinned plugins carry the reviewed kit adaptations. Verify both the
     # exact public bytes and the behavior markers so a rebuild cannot silently drop them.
     kit_adaptations={
+     'dsh-suggest-ghost/lib/client.js':'21f6917ce9b7859fbff88cb91fb5bb80ee2af608c4463b7db3e3f7f4b51f1181',
+     'dsh-suggest-ghost/lib/index.js':'b1ad7632c9a5aaa8190a51e30fe2a641f918a733c7c72fb99b843e1ce10b2958',
      'dsh-ego-browser/runtime/PATCHES.md':'68514ceded03cbbd763bba812aecf487b7fb914e64d2c1c9fd1ec9c1355e4244',
      'dsh-ego-browser/runtime/ego-linux/src/chrome.mjs':'2ebd4e66c2d33a270e8e4f6916d408ccf230fae06bc2f1b41caac327262fd54d',
      'dsh-quota-dashboard/lib/client.js':'9835701ae1ec108af9c84fc44be87f10704a4296949bdcde97b8a2eb0cccfcd5',
@@ -187,7 +189,7 @@ with zipfile.ZipFile(archive) as z:
      'whale-girl/lib/src/activity.mjs':'3fe812b78faf63bbed2f56c96ee8c24a0772cf84e5c158800f464bd40adbece9',
      'whale-girl/lib/src/session-events.mjs':'aab558243b95388674c62b3756a061384c3fc491b98c170f2aeb4005e234c31a',
     }
-    assert len(kit_adaptations)==12 and set(kit_adaptations)<=set(manifest['patchedFiles'])
+    assert len(kit_adaptations)==14 and set(kit_adaptations)<=set(manifest['patchedFiles'])
     for rel,expected_sha in kit_adaptations.items():
         data=z.read('profiles/desktop/node_modules/'+rel)
         assert hashlib.sha256(data).hexdigest()==expected_sha,('kit adaptation bytes',rel)
@@ -213,9 +215,16 @@ with zipfile.ZipFile(archive) as z:
     assert 'export function isCompletedTurnEnd' in wsession and "reason.kind === 'completed'" in wsession
     assert 'turnCompletedUntil' in windex and 'isCompletedTurnEnd(event)' in windex
     assert 'celebrateUntilFromActivity' in wlogic and 'turnCompletedUntil' in wlogic
+    gclient=z.read('profiles/desktop/node_modules/dsh-suggest-ghost/lib/client.js').decode()
+    ghost=z.read('profiles/desktop/node_modules/dsh-suggest-ghost/lib/index.js').decode()
+    assert 'retainedOwnSuggestion' in gclient
+    assert 'shown.key === key && overlay.isPainted' in gclient
+    assert 'lastForeignOwnerRecovery' not in gclient
+    assert ghost.count("ctx[Symbol.for('cordis.root')]")==2
+    assert 'suggest-ghost-diag' not in ghost
     # Each v2.0.4 pin is the kit journal: manifest hash and every lock SRI agree.
     for p in plugins:
-     if p['name'] not in ('dsh-ego-browser','dsh-quota-dashboard','dsh-opencode-go','whale-girl'): continue
+     if p['name'] not in ('dsh-ego-browser','dsh-quota-dashboard','dsh-opencode-go','whale-girl','dsh-suggest-ghost'): continue
      assert p.get('previousSha256') and p['previousSha256']!=p['sha256'] and p.get('patchSource')
      tb=z.read('profiles/desktop/'+p['source'][len('file:./'):])
      sri='sha512-'+base64.b64encode(hashlib.sha512(tb).digest()).decode()

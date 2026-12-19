@@ -8,7 +8,7 @@
   ],
   "payload": {
     "file": "vendor/plugins-shared.zip",
-    "sha256": "8b9f92a619a2f618d24764d1761008436fd9d7ad87469d41f0ebf53932b877a9"
+    "sha256": "89fb41724e323f854b9a18ea4dae6c7b5a21178eff5915ba7436765c5ec36172"
   },
   "officialBundles": [
     "@deepseek-ai/dsh-base",
@@ -251,13 +251,15 @@
       "name": "dsh-suggest-ghost",
       "version": "0.13.0-beta.0",
       "source": "file:./pinned-packages/dsh-suggest-ghost-0.13.0-beta.0-dsh030-noglow.tgz",
-      "sha256": "68a3526f9dd1a53f0595a7a1f4409585c8c35b23ff7cf3f86a472860aca2a0a2",
+      "sha256": "a78da4efe35cf068f6bb4397bab086bac51e50d02cb28721422f4eca18b7cc0d",
       "updatePolicy": "manual-versioned-archive",
       "repository": "https://github.com/dsh-plugin-collection/dsh-suggest-ghost",
       "sourceRepository": "https://github.com/SparklingAstronaut/dsh-suggest-ghost",
-      "sourceCommit": "e9f6e91fb09e506058191c26ca8ed27179e4d4cd",
-      "note": "Local fork adds DSH 0.3 compatibility and removes ghost text glow.",
-      "component": "core"
+      "sourceCommit": "219ad4156012e1035661092c8291da082e5c7cef",
+      "note": "Fork adds DSH 0.3 compatibility, removes ghost text glow, resolves Cordis root by symbol, repaints after composer remount, and retains the active session suggestion across concurrent session pushes.",
+      "component": "core",
+      "previousSha256": "68a3526f9dd1a53f0595a7a1f4409585c8c35b23ff7cf3f86a472860aca2a0a2",
+      "patchSource": "docs/patches/ghost-multisession-root-context.patch"
     },
     {
       "name": "superpowers-dsh",
@@ -389,6 +391,7 @@
     "dsh-whale-desktop-integration/client.js",
     "whale-girl/lib/index.mjs",
     "dsh-suggest-ghost/lib/generate.js",
+    "dsh-suggest-ghost/lib/index.js",
     "dsh-suggest-ghost/lib/client.js",
     "dsh-suggest-ghost/package.json",
     "dsh-voice-notify/index.js",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run plugin regression tests against the four adapted plugins in the public payload.
+"""Run plugin regression tests against the adapted plugins in the public payload.
 
 The tests never import from the user's real DSH profile. The payload is extracted
 to a fresh temporary directory, then Node's built-in test runner executes
@@ -13,7 +13,7 @@ manifest = json.loads((root / 'manifest.json').read_text('utf-8'))
 node = shutil.which('node')
 if not node:
     raise SystemExit('Node.js (node) is required to run plugin regression tests')
-adapted = ('dsh-ego-browser', 'dsh-quota-dashboard', 'dsh-opencode-go', 'whale-girl')
+adapted = ('dsh-ego-browser', 'dsh-quota-dashboard', 'dsh-opencode-go', 'whale-girl', 'dsh-suggest-ghost')
 archive = root / manifest['payload']['file']
 assert hashlib.sha256(archive.read_bytes()).hexdigest() == manifest['payload']['sha256'], 'payload hash mismatch'
 with tempfile.TemporaryDirectory(prefix='dsh-kit-plugin-tests-') as tmp:
@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix='dsh-kit-plugin-tests-') as tmp:
         for plugin in adapted:
             assert plugin in present, f'missing adapted plugin in payload: {plugin}'
     tests = sorted((root / 'tests/plugins').glob('*.test.mjs'))
-    assert len(tests) >= 4, tests
+    assert len(tests) >= 5, tests
     env = dict(os.environ, DSH_KIT_PLUGIN_ROOT=str(plugins))
     env.pop('WHALE_GIRL_PLUGIN_DIR', None)
     print(f'Running {len(tests)} plugin test files against {len(adapted)} isolated payload plugins', flush=True)

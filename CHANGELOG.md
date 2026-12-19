@@ -1,5 +1,10 @@
 # 更新记录
 
+## 未发布
+
+- 重打 `dsh-suggest-ghost 0.13.0-beta.0` 固定包，合入三处已定位的通用修复：Cordis 4.2 根上下文改用符号键读取（恢复 `_ops` 消费与 HMR 事务外补写）、输入区重挂载后按真实绘制状态重绘浮层、多会话并发时保留当前查看会话已经收到的建议且不自动回拉（避免多客户端写入乒乓）。升级前归档哈希 `68a3526f…` 登记为 `previousSha256`；来源为 `SparklingAstronaut/dsh-suggest-ghost` 的 `219ad415…`。插件版本号、无发光补丁与用户配置不变。上游修复提案见 dsh-plugin-collection/dsh-suggest-ghost#16、#17。
+- 同步重打共享载荷、更新 32 份选区 lock 的 Ghost integrity 与 `payload-files.json` 哈希；新增隔离载荷回归 `tests/plugins/ghost-multisession.test.mjs`，并把 Ghost 纳入精确适配字节与 pin 哈希审计。
+
 ## 2.0.4 · 2026-12-18
 
 - 将四个内置插件的 12 个本机适配持久纳入公开载荷：由套件重打对应 pinned tgz、更新全部 32 份选区 lock 的 integrity 与 manifest 哈希；插件版本号保持 `dsh-ego-browser 0.17.2`、`dsh-quota-dashboard 0.2.5`、`dsh-opencode-go 0.7.0`、`whale-girl 0.2.3`。不再依赖手工覆盖 `node_modules`。
