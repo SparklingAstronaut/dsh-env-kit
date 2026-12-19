@@ -3,7 +3,7 @@
 ## 2.0.4 · 2026-12-18
 
 - 将四个内置插件的 12 个本机适配持久纳入公开载荷：由套件重打对应 pinned tgz、更新全部 32 份选区 lock 的 integrity 与 manifest 哈希；插件版本号保持 `dsh-ego-browser 0.17.2`、`dsh-quota-dashboard 0.2.5`、`dsh-opencode-go 0.7.0`、`whale-girl 0.2.3`。不再依赖手工覆盖 `node_modules`。
-- 公开载荷根级 `AGENTS.md` 的 EGM 路由于 2026-12-20 更新（3759 字节）：包含简体中文偏好、工程纪律、Archify explainer 常驻规则与 EGM 本地模型路由；默认 Steps 5–9 使用 DeepSeek 官方账号 `deepseek-account/deepseek-flash`（`max`），仅当轮明确要求强评审时 Steps 5、7、9 使用 `dsh-opencode-go/kimi-k3.1-pro`（`high`），Steps 6、8 仍用 DeepSeek。安装器仍只在目标没有 `AGENTS.md` 时写入，不覆盖已有个人规则。**强评审依赖套件 `opencode` 可选组件与可用的 OpenCode Go 账号；默认 DeepSeek 路由不依赖 OpenCode Go。**
+- 公开载荷根级 `AGENTS.md` 的 EGM 路由于 2026-12-20 更新（3759 字节）：包含简体中文偏好、工程纪律、Archify explainer 常驻规则与 EGM 本地模型路由；默认 Steps 5–9 使用 DeepSeek 官方账号 `deepseek-account/deepseek-flash`（`max`），仅当轮明确要求强评审时 Steps 5、7、9 使用 `dsh-opencode-go/kimi-k3.1-pro`（`high`），Steps 6、8 仍用 DeepSeek。安装器仍只在目标没有 `AGENTS.md` 时写入，不覆盖已有个人规则。**强评审依赖套件 `opencode` 可选组件与可用的 OpenCode Go 账号；默认 DeepSeek 路由不依赖 OpenCode Go。** 公开默认 profile 同时启用 `subagent-model-selection-settings` 并放行这两条 EGM 路由；安装器只补缺失 id，不覆盖已有个人设置。
 - 修复从 v2.0.3 升级时的同名固定包替换校验：安装器只允许磁盘上的旧归档精确匹配清单登记的 `previousSha256`（或已是新哈希）时替换，其余本地修改/未知归档仍在事务快照前拒绝。新增 `tests/upgrade-v203.ps1`，在隔离环境实测 v2.0.3（core+opencode+pet）升级到 v2.0.4、四个 pin 替换、Verify 与篡改拒绝。
 - `dsh-ego-browser`：macOS 不再强制 `--force-device-scale-factor=1`，保留 Retina 原生清晰度；Windows/Linux 的启动参数不变。补丁见 [Retina 缩放适配](docs/patches/ego-browser-retina-scale.patch)。
 - `dsh-quota-dashboard`：DeepSeek 余额卡按“有余额的钱包”选择主钱包，不再随 `balance_infos` 返回顺序在 CNY/USD 间漂移或误报不可用；OpenCode Go 改用官方 usage 接口的三窗口百分比，未提供金额时保持 `null`，不再显示失效的旧 Console 分模型卡。补丁见 [余额与用量适配](docs/patches/quota-dashboard-usage-api-wallet.patch)。

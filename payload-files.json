@@ -18,7 +18,7 @@
   "companions/whale-desktop/render/preload.cjs": "788a2b12668d5b385767c867d20959bd069c63bb90748726a6370ba1d8d3c340",
   "companions/whale-desktop/render/renderer.js": "1110402b7c22dd4faaee5e7bb2378873e7908405291959152ccdefcee9a10799",
   "companions/whale-desktop/render/tauri-bridge.js": "4cb10fe209f68e0a565b6a3f0c5c1701e32bc936b4d97c8b39b59a57087d5916",
-  "profiles/desktop/cordis.patch.yml": "aff1c52293a6b57da05db7d5681574b327d12d94c59d4b566a6a443ccc5d9505",
+  "profiles/desktop/cordis.patch.yml": "3f460d764cec64b228cb105deea70434cbd1b0373b37f2b99cce4fd851f08709",
   "profiles/desktop/locks/core+opencode+pet+warm-collab.yaml": "ec822eaea18fc9c732c31b3af52cd00e0dea0d5e39e5618a9d3775386fed2b97",
   "profiles/desktop/locks/core+opencode+pet+win-local-llm+warm-collab.yaml": "bdfe3d4b12857325d9b04f19d133eb725c622a9e58acd1e0a4ce034f88ebcb86",
   "profiles/desktop/locks/core+opencode+pet+win-local-llm.yaml": "23f1567f50d81fd2c64c84e28fb238df60539045824fadf13bf5a7b07142ea85",

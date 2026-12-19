@@ -164,6 +164,18 @@ with zipfile.ZipFile(archive) as z:
     assert all(k not in patch for k in ['apiKey:','llamaDir:','providers:','OPENCODE_API_KEY','agent-default-model','/Users/'])
     assert 'https://cdn.jsdelivr.net/npm/dsh-plugin-catalog/index.json' in patch
     assert all(k in patch for k in ['testCommandPatterns:','testFilePatterns:','reportTestCommandPatterns:','reportTestFilePatterns:'])
+    selection='''# EGM reviewer routing: default DeepSeek; Kimi only when explicitly requested.
+- id: subagent-model-selection-settings
+  config:
+    enabled: true
+    allowedModels:
+      - provider: deepseek-account
+        model: deepseek-flash
+      - provider: dsh-opencode-go
+        model: kimi-k3.1-pro
+'''
+    assert patch.endswith(selection),'public profile must end with the two-route EGM allowlist'
+    assert patch.count('- id: subagent-model-selection-settings')==1
     # shared pet source actually includes Mac-verified fixes
     w=z.read('companions/whale-desktop/lib/render/window.mjs').decode()
     assert 'petClamp' in w and 'wg:edges' in w and "return { hit:" in w

@@ -8,7 +8,7 @@
   ],
   "payload": {
     "file": "vendor/plugins-shared.zip",
-    "sha256": "b16b1ce1987fcbf037995cc063d102284055a5489b13b6a7641a5a0a8cce37e5"
+    "sha256": "048912f178a96ece2f53f20d2119de88cc02f4dd71e09d291a9b848cd3fc782b"
   },
   "officialBundles": [
     "@deepseek-ai/dsh-base",
